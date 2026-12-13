@@ -51,7 +51,7 @@ router.post('/send-message', (req, res) => {
 });
 
 router.post('/send-command', (req, res) => {
-  makeStreamingHandler((body, emit) => executeChatCommandStreaming(body, emit), relay)(req.body, (resp) => res.json(resp));
+  makeStreamingHandler((body, emit) => executeChatCommandStreaming(body, emit), relay, 'command')(req.body, (resp) => res.json(resp));
 });
 
 router.post('/crear-sesion', (req, res) => {
@@ -63,7 +63,7 @@ router.post('/list-comandos', (req, res) => {
 });
 
 router.post('/ejecutar-comando', (req, res) => {
-  makeStreamingHandler((body, emit) => ejecutarComandoPersonalizadoRemotoStreaming(body, emit), relay)(req.body, (resp) => res.json(resp));
+  makeStreamingHandler((body, emit) => ejecutarComandoPersonalizadoRemotoStreaming(body, emit), relay, 'comando')(req.body, (resp) => res.json(resp));
 });
 
 router.post('/opencode-send', (req, res) => {

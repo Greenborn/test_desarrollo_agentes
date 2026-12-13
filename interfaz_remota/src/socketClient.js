@@ -27,6 +27,10 @@ const ANNOUNCE_INTERVAL_MS = 45000;
 // se renueva cada ~7h para no quedar nunca fuera por expiración.
 const TOKEN_RENEW_INTERVAL_MS = 7 * 60 * 60 * 1000;
 const IO_LOG_MAX = 200;
+// Por debajo del maxPayload del SGI (20 MB): superarlo cierra la conexión.
+const MAX_MENSAJE_BYTES = 15 * 1024 * 1024;
+const REINTENTO_MIN_MS = 5000;
+const REINTENTO_MAX_MS = 5 * 60 * 1000;
 // Tope de longitud para el payload guardado en el log io. Las subidas por chunks llevan
 // cientos de KB en base64 por evento: serializarlas completas (en memoria, por SSE y en
 // el DOM del log) bloquea el event loop y provoca ping timeouts durante la transferencia.
@@ -66,6 +70,9 @@ let wsState = {
 
 let socket = null;
 let wsReconnectTimer = null;
+let reintentoMs = REINTENTO_MIN_MS;
+// Avisos de cierre de terminal generados sin conexión; se envían tras el próximo announce.
+let salidasPendientes = [];
 let announceTimer = null;
 let tokenRenewTimer = null;
 let enabled = true;
@@ -74,7 +81,7 @@ let ioLog = [];
 let ioLogIdCounter = 0;
 const sseSubscribers = new Set();
 
-const announceId = 'sistema-desarrollo-greenborn';
+const announceId = process.env.INTERFAZ_REMOTA_SISTEMA_ID || 'sistema-desarrollo-greenborn';
 const announceNombre = 'Sistema de desarrollo';
 const announceDetalles = {
   version: process.env.npm_package_version || '1.0.0',
@@ -172,12 +179,17 @@ export function getInterfazRemotaIoLog() {
   return ioLog;
 }
 
+function excedeLimite(data) {
+  return Buffer.byteLength(safeSerialize(data) || '') > MAX_MENSAJE_BYTES;
+}
+
 // Adaptador genérico de pseudoendpoints request/response: reenvía al backend principal
 // y responde el ACK con lo que éste devuelva.
 function proxyHandler(backendPath) {
   return (payload, ack) => {
     const respond = (resp) => {
-      if (typeof ack === 'function') ack(resp);
+      if (typeof ack !== 'function') return;
+      ack(excedeLimite(resp) ? { success: false, error: 'La respuesta supera el tamaño máximo permitido' } : resp);
     };
     callBackend(backendPath, payload && typeof payload === 'object' ? payload : {})
       .then(respond)
@@ -215,6 +227,9 @@ function emitAnnounce() {
     if (resp && resp.success) {
       wsState.announce = resp.data || null;
       wsState.message = 'Sistema anunciado en gestión interna.';
+      const pendientes = salidasPendientes;
+      salidasPendientes = [];
+      pendientes.forEach((salida) => emitIfConnected('interfaz-remota:terminal:exit', salida));
       console.log('[interfaz_remota] desarrollo:announce OK, sistemas conectados:', resp.data ? resp.data.cantidad : 0);
     } else {
       wsState.announce = null;
@@ -264,12 +279,13 @@ export function connectInterfazRemotaWs(gestionUrl, token) {
     wsState.error = err.message ? err.message : 'Error al crear conexión socket.io.';
     wsState.message = 'Error al conectar socket.io.';
     console.log('[interfaz_remota] Error al crear socket.io:', err.message);
-    scheduleWsRetry();
+    programarReconexion();
     return;
   }
 
   socket.on('connect', () => {
     wsState.connected = true;
+    reintentoMs = REINTENTO_MIN_MS;
     wsState.connectedAt = new Date().toISOString();
     wsState.message = 'Socket conectado al servicio de gestión interna.';
     wsState.error = null;
@@ -292,26 +308,21 @@ export function connectInterfazRemotaWs(gestionUrl, token) {
       clearInterval(announceTimer);
       announceTimer = null;
     }
+    // Si el servidor cierra la conexión, socket.io no reconecta solo.
+    if (reason === 'io server disconnect') programarReconexion();
   });
 
-  socket.on('connect_error', async (err) => {
+  socket.on('connect_error', (err) => {
     wsState.connected = false;
     wsState.error = err.message ? err.message : 'Error socket.io.';
     wsState.message = 'Error en la conexión socket.io.';
     console.log('[interfaz_remota] socket.io connect_error:', err.message);
     fileLog(`CONNECT_ERROR ${err.message}`);
-    if (isAuthError(err)) {
-      console.log('[interfaz_remota] Error de autenticación detectado, renovando token y reconectando...');
-      try {
-        const { token } = await relogin();
-        loginState.token = token;
-        loginState.success = true;
-        updateSocketAuth(token);
-        forceReconnect();
-      } catch (reloginErr) {
-        console.log('[interfaz_remota] re-login tras unauthorized falló:', reloginErr.message);
-        fileLog(`TOKEN_RENEW error=${reloginErr.message}`);
-      }
+    // `active` en false: el servidor rechazó el handshake y socket.io no va a reintentar.
+    // Se descarta el socket y se vuelve a hacer login, con espera creciente.
+    if (socket && !socket.active) {
+      const bloqueado = String(err.message).includes('demasiados intentos');
+      programarReconexion(bloqueado ? REINTENTO_MAX_MS : undefined);
     }
   });
 
@@ -337,7 +348,9 @@ export function connectInterfazRemotaWs(gestionUrl, token) {
   socket.on('interfaz-remota:componentes:stop', proxyHandler('/componentes-stop'));
 
   const emitRemoto = (event, payload) => {
-    if (socket && socket.connected) socket.emit(event, payload);
+    if (!emitIfConnected(event, payload) && event === 'interfaz-remota:terminal:exit') {
+      salidasPendientes.push({ ...payload, output: '' });
+    }
   };
 
   // Terminales remotas (PTY propias de este servicio, sin dependencia del backend).
@@ -367,13 +380,28 @@ export function connectInterfazRemotaWs(gestionUrl, token) {
   });
 }
 
-function scheduleWsRetry() {
-  if (wsReconnectTimer) clearTimeout(wsReconnectTimer);
+function descartarSocket() {
+  if (!socket) return;
+  try {
+    socket.removeAllListeners();
+    socket.offAny();
+    socket.offAnyOutgoing();
+    socket.disconnect();
+  } catch (err) {
+    console.log('[interfaz_remota] error al cerrar socket.io:', err.message);
+  }
+  socket = null;
+}
+
+function programarReconexion(esperaMs = reintentoMs) {
+  if (!enabled || wsReconnectTimer) return;
+  reintentoMs = Math.min(reintentoMs * 2, REINTENTO_MAX_MS);
+  console.log(`[interfaz_remota] reintento de conexión en ${esperaMs} ms`);
   wsReconnectTimer = setTimeout(() => {
-    if (loginState.configured && loginState.url && loginState.token) {
-      connectInterfazRemotaWs(loginState.url, loginState.token);
-    }
-  }, 5000);
+    wsReconnectTimer = null;
+    descartarSocket();
+    initInterfazRemotaLogin();
+  }, esperaMs);
 }
 
 export function getInterfazRemotaWsState() {
@@ -385,6 +413,10 @@ export function getInterfazRemotaWsState() {
 // socket hacia la gestión interna, igual que antes hacía `emitRemoto` directo.
 export function emitIfConnected(event, payload) {
   if (socket && socket.connected) {
+    if (excedeLimite(payload)) {
+      console.log('[interfaz_remota] evento descartado por tamaño:', event);
+      return false;
+    }
     socket.emit(event, payload);
     return true;
   }
@@ -404,16 +436,10 @@ export function stopInterfazRemotaWs() {
     clearTimeout(tokenRenewTimer);
     tokenRenewTimer = null;
   }
-  if (socket) {
-    try {
-      socket.removeAllListeners();
-      socket.disconnect();
-    } catch (err) {
-      console.log('[interfaz_remota] error al cerrar socket.io:', err.message);
-    }
-    socket = null;
-  }
+  descartarSocket();
   stopAllRemoteTerminals();
+  salidasPendientes = [];
+  reintentoMs = REINTENTO_MIN_MS;
   wsState = {
     attempted: false,
     connected: false,
@@ -440,21 +466,6 @@ async function relogin() {
 function updateSocketAuth(token) {
   if (socket && socket.io && socket.io.opts) {
     socket.io.opts.auth = { token, unique_id: announceId };
-  }
-}
-
-function isAuthError(err) {
-  const msg = String((err && (err.message || err.type)) || '').toLowerCase();
-  return msg.includes('unauthorized') || msg.includes('token') || msg.includes('autenticación');
-}
-
-function forceReconnect() {
-  if (!socket) return;
-  try {
-    if (socket.connected) socket.disconnect();
-    socket.connect();
-  } catch (err) {
-    console.log('[interfaz_remota] error al forzar reconexión:', err.message);
   }
 }
 
@@ -500,6 +511,7 @@ export async function initInterfazRemotaLogin() {
 
   try {
     const { url, token, requestLog } = await relogin();
+    if (!enabled) return loginState;
     loginState.configured = true;
     loginState.success = true;
     loginState.url = url;
@@ -514,6 +526,7 @@ export async function initInterfazRemotaLogin() {
     loginState.message = err.message ? err.message : 'Error al conectar con gestión interna.';
     loginState.requestLog = err.requestLog ? err.requestLog : null;
     console.log('[interfaz_remota] Error en login a gestión interna:', err.message);
+    programarReconexion();
   }
 
   return loginState;

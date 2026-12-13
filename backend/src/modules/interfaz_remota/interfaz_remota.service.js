@@ -83,7 +83,7 @@ function invalidateMessagesCache(sessionId) {
   }
 }
 
-async function getChatMessagesCached({ sessionId, limit = 200 } = {}) {
+export async function getChatMessagesCached({ sessionId, limit = 200 } = {}) {
   if (sessionId === undefined || sessionId === null) return { success: false, error: 'sessionId requerido' };
   const key = String(sessionId);
   const now = Date.now();
@@ -528,8 +528,11 @@ export function handleSendControl(body = {}) {
   const controlId = body?.controlId;
   if (!controlId) return { success: false, error: 'controlId requerido' };
   const value = body?.value;
-  const response = value === 'no' ? 'no' : 'yes';
-  controlEmitter.emit(`control-${controlId}`, { response, remember: false });
+  if (value !== 'yes' && value !== 'no') return { success: false, error: 'value debe ser yes o no' };
+  if (!controlEmitter.listenerCount(`control-${controlId}`)) {
+    return { success: false, error: 'El control ya no está pendiente' };
+  }
+  controlEmitter.emit(`control-${controlId}`, { response: value, remember: false });
   return { success: true, data: { ok: true } };
 }
 
@@ -607,7 +610,7 @@ export function makeRemotaHandler(work) {
 // Adaptador de pseudoendpoint "streaming": ACK inmediato con `{ started: true }` y la
 // respuesta/progreso se entrega después por eventos vía `emit`. Evita que operaciones
 // largas (chat, comandos, opencode) mantengan en vuelo un ACK y bloqueen la cola.
-export function makeStreamingHandler(work, emit) {
+export function makeStreamingHandler(work, emit, kind = 'message') {
   return (payload, ack) => {
     const respond = (resp) => {
       if (typeof ack === 'function') {
@@ -633,7 +636,7 @@ export function makeStreamingHandler(work, emit) {
       emitEvent('interfaz-remota:message:event', {
         chatSessionId: sessionId,
         sessionId,
-        kind: 'message',
+        kind,
         type: 'error',
         error: err.message ? err.message : 'Error interno del pseudoendpoint',
       });

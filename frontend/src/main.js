@@ -84,9 +84,22 @@ let authStore = null
 
 function getAuth() {
   if (!authStore) {
-    try { authStore = useAuthStore() } catch { return null }
+    try {
+      authStore = useAuthStore()
+    } catch (err) {
+      // Pinia aún no disponible: se reintenta en la próxima llamada a fetch.
+      console.log('[main] No se pudo obtener el store de auth:', err)
+      return null
+    }
   }
   return authStore
+}
+
+// El header X-Session-Token solo se envía a nuestro propio origen. Los servicios externos
+// (p. ej. la API del SGI usada por el reporte contextual) no lo permiten en CORS.
+function esMismoOrigen(url) {
+  const urlStr = typeof url === 'string' ? url : url.url
+  return new URL(urlStr, window.location.href).origin === window.location.origin
 }
 
 const originalFetch = window.fetch.bind(window)
@@ -97,7 +110,7 @@ window.fetch = async function (url, options = {}) {
       return originalFetch(url, options)
     }
     const token = auth.getSessionToken()
-    if (token) {
+    if (token && esMismoOrigen(url)) {
       options = { ...options }
       options.headers = options.headers ? { ...options.headers } : {}
       options.headers['X-Session-Token'] = token
