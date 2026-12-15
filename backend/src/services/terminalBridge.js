@@ -6,9 +6,8 @@
 //   eventos data/exit al hub. Poll periódico para detectar terminales nuevas.
 // - Input/Resize: se reenvían por el mismo WS del bridge hacia el PTY real.
 //
-// Nota de contención: api_procesos_consola sólo admite UN consumidor WS por terminal
-// (attachWebSocket cierra el anterior). Si el frontend local tiene la terminal abierta,
-// el bridge y el frontend se alternan el WS; se mitiga con reconexión automática en ambos.
+// api_procesos_consola admite varios consumidores WS por terminal: el bridge convive con
+// la vista local sin desconectarla.
 
 import http from 'http';
 import { WebSocket } from 'ws';
@@ -116,6 +115,8 @@ function openSocket(sessionId, terminal) {
   });
 
   ws.on('close', () => {
+    // Sesión detenida con stopSession: no reintentar
+    if (sessions.get(sessionId) !== sid) return;
     sid.sockets.delete(terminalId);
     if (sid.timers.get(terminalId)) {
       clearTimeout(sid.timers.get(terminalId));
@@ -154,6 +155,14 @@ async function refresh(sessionId) {
     seen.add(t.terminalId);
     if (!sid.sockets.has(t.terminalId) && !sid.timers.has(t.terminalId)) {
       openSocket(sessionId, t);
+    }
+  }
+
+  // Cancelar reintentos de terminales que el servicio ya no lista (cerradas sin evento exit)
+  for (const [terminalId, timer] of sid.timers.entries()) {
+    if (!seen.has(terminalId)) {
+      clearTimeout(timer);
+      sid.timers.delete(terminalId);
     }
   }
 

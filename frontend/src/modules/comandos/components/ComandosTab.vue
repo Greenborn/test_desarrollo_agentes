@@ -67,6 +67,7 @@ import { useModal } from '@greenborn/vue-greenborn-modal-manager'
 import { TableEditor, BtnConfig } from '@greenborn/vue-table-editor'
 import { createPiniaPrefsAdapter } from '../../../components/TableEditor/preferenciasAdapter.js'
 import wsClient from '../../../services/wsClient'
+import FileEditorModal from '../../../components/files/FileEditorModal.vue'
 
 const SCRIPTS_NS = 'scripts_cache'
 const BASH_SCRIPTS_NS = 'bash_scripts_cache'
@@ -76,7 +77,7 @@ export default {
   setup() {
     const chat = useChatStore()
     const comandosStore = useComandosPersonalizadosStore()
-    const { mostrar_alerta } = useModal()
+    const { mostrar_alerta, mostrar_modal } = useModal()
     const { activeSessionId, sessions } = storeToRefs(chat)
 
     const activeSession = computed(() => {
@@ -498,6 +499,17 @@ export default {
       }
     }
 
+    function editarBashScript(scriptPath) {
+      const cwd = activeSession.value?.cwd
+      if (!cwd) {
+        console.log('[comandos] No se puede editar el script: la sesión no tiene directorio de trabajo')
+        mostrar_alerta('La sesión no tiene directorio de trabajo definido; no se puede editar el script.')
+        return
+      }
+      const filePath = cwd.replace(/\/+$/, '') + '/' + scriptPath
+      mostrar_modal(FileEditorModal, `Editar: ${scriptPath}`, { filePath, sessionId: activeSessionId.value }, { size: 'full' })
+    }
+
     function crearComando() {
       const sid = activeSessionId.value
       if (!sid || !proyectoId.value) return
@@ -682,6 +694,7 @@ export default {
         rowActions: [
           new BtnConfig({ key: 'ejecutar', severity: 'btn-outline-success', label: 'Ejecutar', onClick: (row) => ejecutarBashScript(row._scriptPath) }),
           new BtnConfig({ key: 'detener', severity: 'btn-outline-warning', label: 'Detener', onClick: (row) => detenerBashScript(row._scriptPath) }),
+          new BtnConfig({ key: 'edit', severity: 'btn-outline-info', label: 'Editar', onClick: (row) => editarBashScript(row._scriptPath) }),
         ],
       },
     }))

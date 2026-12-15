@@ -18,7 +18,7 @@ export function createTerminalRecord({ chatSessionId, cwd, cmd }) {
     createdAt: new Date().toISOString(),
     status: 'pending',
     pty: null,
-    ws: null,
+    clients: new Set(),
   };
   terminals.set(terminalId, record);
 
@@ -45,7 +45,7 @@ export function activateTerminal(terminalId, pty, ws) {
   if (!record) return null;
 
   record.pty = pty;
-  record.ws = ws;
+  record.clients.add(ws);
   record.status = 'active';
   record.pid = pty.pid;
   record.activatedAt = new Date().toISOString();
@@ -55,24 +55,15 @@ export function activateTerminal(terminalId, pty, ws) {
     const r = terminals.get(terminalId);
     if (r) {
       r.output += data;
-      if (r.ws && r.ws.readyState === r.ws.OPEN) {
-        try { r.ws.send(JSON.stringify({ type: 'data', data })); } catch (err) {
-          console.log('[procesos_consola] Error al enviar data por WS:', err.message);
-        }
-      }
+      broadcast(r, { type: 'data', data });
     }
   });
 
   pty.onExit(({ exitCode, signal }) => {
     console.log(`[procesos_consola] terminal ${terminalId}: terminada (pid ${pty.pid}), código: ${exitCode}, señal: ${signal}`);
     const r = terminals.get(terminalId);
-    if (r && r.ws && r.ws.readyState === r.ws.OPEN) {
-      try { r.ws.send(JSON.stringify({ type: 'exit', code: exitCode, signal, output: r.output || '' })); } catch (err) {
-        console.log('[procesos_consola] Error al enviar exit por WS:', err.message);
-      }
-      try { r.ws.close(); } catch (err) {
-        console.log('[procesos_consola] Error al cerrar WS en onExit:', err.message);
-      }
+    if (r) {
+      broadcast(r, { type: 'exit', code: exitCode, signal, output: r.output || '' });
     }
     closeTerminal(terminalId);
   });
@@ -95,13 +86,8 @@ export function attachWebSocket(terminalId, ws) {
   const record = terminals.get(terminalId);
   if (!record) return false;
 
-  if (record.ws && record.ws !== ws) {
-    try { record.ws.close(); } catch (err) {
-      console.log('[procesos_consola] Error al cerrar WebSocket anterior:', err.message);
-    }
-  }
-
-  record.ws = ws;
+  // Varios consumidores simultáneos (vista local y bridge del SGI): no se cierra ninguno.
+  record.clients.add(ws);
   if (record.status === 'pending' && record.pty) {
     record.status = 'active';
   }
@@ -114,9 +100,18 @@ export function detachWebSocket(terminalId, ws) {
   const record = terminals.get(terminalId);
   if (!record) return;
 
-  if (!ws || record.ws === ws) {
-    record.ws = null;
-    console.log(`[procesos_consola] terminal ${terminalId}: WebSocket desconectado, PTY sigue activo`);
+  if (record.clients.delete(ws)) {
+    console.log(`[procesos_consola] terminal ${terminalId}: WebSocket desconectado (${record.clients.size} restantes), PTY sigue activo`);
+  }
+}
+
+function broadcast(record, message) {
+  const payload = JSON.stringify(message);
+  for (const client of record.clients) {
+    if (client.readyState !== client.OPEN) continue;
+    try { client.send(payload); } catch (err) {
+      console.log(`[procesos_consola] Error al enviar ${message.type} por WS:`, err.message);
+    }
   }
 }
 
@@ -142,10 +137,10 @@ export async function closeTerminal(terminalId) {
   }
   console.log(`[procesos_consola] closeTerminal(${terminalId}): cerrando (by: ${new Error().stack?.split('\n')[2]?.trim() || '?'})`);
 
-  if (record.ws) {
-    try { record.ws.close(); } catch (err) { console.log('[procesos_consola] Error al cerrar WS:', err.message); }
-    record.ws = null;
+  for (const client of record.clients) {
+    try { client.close(); } catch (err) { console.log('[procesos_consola] Error al cerrar WS:', err.message); }
   }
+  record.clients.clear();
   if (record.pty) {
     try { record.pty.kill('SIGTERM'); } catch (err) { console.log('[procesos_consola] Error al matar PTY:', err.message); }
     const pid = record.pid;

@@ -225,6 +225,8 @@ Los comandos personalizados se gestionan desde:
 - **Panel lateral derecho** → pestaña **Comandos**: lista, ejecuta, edita y elimina comandos del proyecto asociado a la sesión activa.
 - **Chat**: mediante los comandos `/comando_*` listados arriba.
 
+La misma pestaña lista, con el interruptor **Consultar scripts bash**, los archivos `.sh` de la raíz y de los subdirectorios de primer nivel del directorio de la sesión. Cada uno se puede ejecutar, detener y editar (editor de archivos; requiere que la sesión tenga directorio de trabajo). El botón ↻ vuelve a escanearlos.
+
 Cada comando se guarda en la tabla `comandos_personalizados_proyectos` (en una base de datos SQLite separada `data/comandos.db`) y se ejecuta como comando shell (`/bin/sh -c`) en el directorio de trabajo de la sesión.
 
 **Interpolación de variables:** El cuerpo del comando admite la sintaxis `{{nombre_variable}}`. Al ejecutar el comando, el sistema resuelve automáticamente las variables del proyecto (tanto persistentes `type=db` como no persistentes `type=memory`) reemplazando `{{nombre}}` por su valor actual.
