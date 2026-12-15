@@ -306,42 +306,41 @@ socket.emit('interfaz-remota:ejecutarComando', { sessionId: 1, comandoId: 3 }, (
 - `data.result`: salida combinada (stdout + stderr) o `(sin salida)`.
 - `data.ocultarEjecucion`: `true` si el comando está marcado para no mostrar el comando ejecutado.
 
-## Terminal remota simulada
+## Terminales compartidas
 
-Replica la usabilidad de `/terminal` del frontend local desde la gestión interna. El sistema dev crea
-un **PTY real** (`node-pty`, shell bash) por sesión y transmite su I/O por socket.io. El **ciclo de
-vida** usa pseudoendpoints con ack; el **streaming** (salida y fin del proceso) usa eventos socket.io
-**sin ack**.
+Las terminales de una sesión de chat son las mismas en la instancia local y en el SGI: viven en
+`api_procesos_consola` y `interfaz_remota` se conecta a ellas como un consumidor WebSocket más. Se
+puede abrir cualquier cantidad por sesión, desde cualquiera de los dos lados. El **ciclo de vida** usa
+pseudoendpoints con ack; el **streaming** (salida y fin del proceso) usa eventos socket.io **sin ack**.
 
 ### Ciclo de vida (pseudoendpoints con ack)
 
 Todos devuelven `{ success, data }` o `{ success: false, error }`.
 
 #### `interfaz-remota:terminal:create`
-- **Request:** `{ sessionId, cwd?, cmd? }`
+- **Request:** `{ chatSessionId, cwd?, cmd? }`
 - **Respuesta:** `{ success, data: { terminalId } }`
-- Crea el PTY (bash) para la sesión, con `cwd` y `cmd` opcionales (si `cmd` se omite arranca un shell
-  interactivo). A partir de aquí el sistema dev emite los eventos de streaming con ese `terminalId`.
+- Crea la terminal en `api_procesos_consola` (shell interactivo si se omite `cmd`).
 
 #### `interfaz-remota:terminal:input`
-- **Request:** `{ sessionId, terminalId, data }`
+- **Request:** `{ chatSessionId, terminalId, data }`
 - **Respuesta:** `{ success }`
-- Escribe `data` en el PTY (p. ej. `"ls\r"` o `"echo hola\r"`).
 
 #### `interfaz-remota:terminal:resize`
-- **Request:** `{ sessionId, terminalId, cols, rows }` (enteros positivos)
+- **Request:** `{ chatSessionId, terminalId, cols, rows }` (enteros positivos)
 - **Respuesta:** `{ success }`
-- Redimensiona el PTY.
+- El tamaño del PTY es único: prevalece el último consumidor que redimensiona.
 
 #### `interfaz-remota:terminal:close`
-- **Request:** `{ sessionId, terminalId }`
+- **Request:** `{ chatSessionId, terminalId }`
 - **Respuesta:** `{ success }`
-- Mata el proceso del PTY y elimina la terminal.
+- Cierra la terminal para todos los consumidores.
 
 #### `interfaz-remota:terminal:list`
-- **Request:** `{ sessionId }`
-- **Respuesta:** `{ success, data: { terminals: [{ terminalId, chatSessionId, cwd, cmd, pid, createdAt }] } }`
-- Lista las terminales activas de la sesión.
+- **Request:** `{ chatSessionId, known?: [terminalId] }`
+- **Respuesta:** `{ success, data: { terminals: [{ terminalId, chatSessionId, cwd, cmd, pid, createdAt, output? }] } }`
+- Lista las terminales de la sesión y suscribe el streaming de cada una. `output` (historial, hasta
+  50000 caracteres) se omite para los ids incluidos en `known`. El SGI lo consulta periódicamente.
 
 ### Streaming (eventos sin ack, sistema dev → gestión interna)
 
@@ -352,8 +351,9 @@ Todos devuelven `{ success, data }` o `{ success: false, error }`.
 
 ### Notas
 
-- El sistema dev gestiona las terminales en memoria (`remoteTerminal.js`). Al desconectar el socket
-  SGI o detener la interfaz remota, **todas** las terminales se cierran.
+- Al desconectar el socket SGI o detener la interfaz remota, `interfaz_remota` solo se desconecta de
+  las terminales: **siguen vivas** y disponibles en la instancia local.
+- Cuando un consumidor cierra una terminal, los demás reciben `exit`.
 - Las operaciones se serializan con la misma cola que el resto de pseudoendpoints para no bloquear el
   event loop del sistema dev.
 - El frontend SGI filtra los eventos por `terminalId` + `chatSessionId`.

@@ -278,6 +278,41 @@ export const useChatStore = defineStore('chat', () => {
     return _terminalRestorePromises[sid]
   }
 
+  // Incorpora las terminales abiertas desde otro lado (SGI) en la sesión activa.
+  // Los cierres llegan por el WebSocket de cada terminal.
+  async function syncTerminals(sid) {
+    if (!sid || _terminalRestorePromises[sid]) return
+    // Con una terminal propia a medio crear no se sincroniza, para no duplicarla.
+    const creating = () => _getSessionTerminals(sid).some(t => !t.terminalId)
+    if (creating()) return
+    try {
+      const res = await fetch(`${API}/procesos/terminal?chatSessionId=${sid}`, { credentials: 'include' })
+      if (!res.ok) {
+        console.log('Error al sincronizar terminales, status', res.status)
+        return
+      }
+      const list = await res.json()
+      if (!Array.isArray(list) || creating()) return
+      const existing = _getSessionTerminals(sid)
+      const ids = new Set(existing.map(t => t.terminalId))
+      const additions = list
+        .filter(t => t.terminalId && !ids.has(t.terminalId))
+        .map(t => ({
+          _key: _genTerminalKey(),
+          terminalId: t.terminalId,
+          cwd: t.cwd || '',
+          initCommand: t.cmd || '',
+          label: t.cmd || 'terminal',
+        }))
+      if (additions.length === 0) return
+      _terminalSessions.value[sid] = [...existing, ...additions]
+      flashLed(sid)
+    } catch (err) {
+      console.log('Error al sincronizar terminales de la sesión', sid, ':', err.message)
+    }
+  }
+  setInterval(() => syncTerminals(activeSessionId.value), 4000)
+
   const streaming = computed(() => {
     const sid = activeSessionId.value
     return sid ? !!_streamingSessions.value[sid] || !!_ocStreamingSessions.value[sid] : false

@@ -17,7 +17,8 @@ import {
   resizeRemoteTerminal,
   closeRemoteTerminal,
   listRemoteTerminals,
-  stopAllRemoteTerminals,
+  detachAllRemoteTerminals,
+  setRemoteTerminalEmitter,
 } from './remoteTerminal.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -303,7 +304,7 @@ export function connectInterfazRemotaWs(gestionUrl, token) {
     wsState.message = `Conexión socket.io cerrada (${reason}).`;
     console.log('[interfaz_remota] socket.io desconectado:', reason);
     fileLog(`DISCONNECT reason=${reason}`);
-    stopAllRemoteTerminals();
+    detachAllRemoteTerminals();
     if (announceTimer) {
       clearInterval(announceTimer);
       announceTimer = null;
@@ -353,8 +354,9 @@ export function connectInterfazRemotaWs(gestionUrl, token) {
     }
   };
 
-  // Terminales remotas (PTY propias de este servicio, sin dependencia del backend).
-  socket.on('interfaz-remota:terminal:create', localHandler((body) => createRemoteTerminal({ ...body, emit: emitRemoto })));
+  // Terminales compartidas con la UI local (api_procesos_consola).
+  setRemoteTerminalEmitter(emitRemoto);
+  socket.on('interfaz-remota:terminal:create', localHandler((body) => createRemoteTerminal(body)));
   socket.on('interfaz-remota:terminal:input', localHandler((body) => writeRemoteTerminal(body)));
   socket.on('interfaz-remota:terminal:resize', localHandler((body) => resizeRemoteTerminal(body)));
   socket.on('interfaz-remota:terminal:close', localHandler((body) => closeRemoteTerminal(body)));
@@ -437,7 +439,7 @@ export function stopInterfazRemotaWs() {
     tokenRenewTimer = null;
   }
   descartarSocket();
-  stopAllRemoteTerminals();
+  detachAllRemoteTerminals();
   salidasPendientes = [];
   reintentoMs = REINTENTO_MIN_MS;
   wsState = {

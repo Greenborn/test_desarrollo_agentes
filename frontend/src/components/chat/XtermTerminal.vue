@@ -178,6 +178,12 @@ export default {
           }
           accumulatedOutput += msg.data
           terminal.write(msg.data)
+        } else if ((msg.type === 'exit' && msg.closed) || (msg.type === 'error' && msg.message === 'terminal no encontrado')) {
+          // Cerrada desde otro lado (p. ej. el SGI): quitarla sin reportar su salida.
+          if (closingIntentionally) return
+          closingIntentionally = true
+          cancelReconnect()
+          disconnect()
         } else if (msg.type === 'exit' && terminal) {
           terminal.write(`\r\n\x1b[38;5;245m[proceso terminado: código ${msg.code}]\x1b[0m\r\n`)
           cancelReconnect()

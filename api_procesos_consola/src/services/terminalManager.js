@@ -63,6 +63,7 @@ export function activateTerminal(terminalId, pty, ws) {
     console.log(`[procesos_consola] terminal ${terminalId}: terminada (pid ${pty.pid}), código: ${exitCode}, señal: ${signal}`);
     const r = terminals.get(terminalId);
     if (r) {
+      r.exitSent = true;
       broadcast(r, { type: 'exit', code: exitCode, signal, output: r.output || '' });
     }
     closeTerminal(terminalId);
@@ -137,6 +138,10 @@ export async function closeTerminal(terminalId) {
   }
   console.log(`[procesos_consola] closeTerminal(${terminalId}): cerrando (by: ${new Error().stack?.split('\n')[2]?.trim() || '?'})`);
 
+  // Cierre pedido desde un consumidor: avisar a los demás antes de desconectarlos.
+  if (!record.exitSent) {
+    broadcast(record, { type: 'exit', code: null, signal: null, closed: true, output: record.output || '' });
+  }
   for (const client of record.clients) {
     try { client.close(); } catch (err) { console.log('[procesos_consola] Error al cerrar WS:', err.message); }
   }

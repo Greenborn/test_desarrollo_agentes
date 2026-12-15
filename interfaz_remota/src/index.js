@@ -101,25 +101,50 @@ app.post('/internal/relay', apiKeyAuth, (req, res) => {
 
 // Rutas de prueba manual de terminales remotas (equivalentes a las que exponía el
 // backend principal antes de que las terminales remotas se movieran a este servicio).
-app.post('/test/terminal/create', apiKeyAuth, (req, res) => {
-  const result = createRemoteTerminal(req.body || {});
-  res.status(result.success ? 200 : 400).json(result);
+app.post('/test/terminal/create', apiKeyAuth, async (req, res) => {
+  try {
+    const result = await createRemoteTerminal(req.body || {});
+    res.status(result.success ? 200 : 400).json(result);
+  } catch (err) {
+    console.log('[interfaz_remota] error en prueba de terminal create:', err.message);
+    res.status(500).json({ success: false, error: err.message });
+  }
 });
-app.post('/test/terminal/input', apiKeyAuth, (req, res) => {
-  const result = writeRemoteTerminal(req.body || {});
-  res.status(result.success ? 200 : 400).json(result);
+app.post('/test/terminal/input', apiKeyAuth, async (req, res) => {
+  try {
+    const result = await writeRemoteTerminal(req.body || {});
+    res.status(result.success ? 200 : 400).json(result);
+  } catch (err) {
+    console.log('[interfaz_remota] error en prueba de terminal input:', err.message);
+    res.status(500).json({ success: false, error: err.message });
+  }
 });
-app.post('/test/terminal/resize', apiKeyAuth, (req, res) => {
-  const result = resizeRemoteTerminal(req.body || {});
-  res.status(result.success ? 200 : 400).json(result);
+app.post('/test/terminal/resize', apiKeyAuth, async (req, res) => {
+  try {
+    const result = await resizeRemoteTerminal(req.body || {});
+    res.status(result.success ? 200 : 400).json(result);
+  } catch (err) {
+    console.log('[interfaz_remota] error en prueba de terminal resize:', err.message);
+    res.status(500).json({ success: false, error: err.message });
+  }
 });
-app.post('/test/terminal/close', apiKeyAuth, (req, res) => {
-  const result = closeRemoteTerminal(req.body || {});
-  res.status(result.success ? 200 : 400).json(result);
+app.post('/test/terminal/close', apiKeyAuth, async (req, res) => {
+  try {
+    const result = await closeRemoteTerminal(req.body || {});
+    res.status(result.success ? 200 : 400).json(result);
+  } catch (err) {
+    console.log('[interfaz_remota] error en prueba de terminal close:', err.message);
+    res.status(500).json({ success: false, error: err.message });
+  }
 });
-app.post('/test/terminal/list', apiKeyAuth, (req, res) => {
-  const result = listRemoteTerminals(req.body || {});
-  res.status(result.success ? 200 : 400).json(result);
+app.post('/test/terminal/list', apiKeyAuth, async (req, res) => {
+  try {
+    const result = await listRemoteTerminals(req.body || {});
+    res.status(result.success ? 200 : 400).json(result);
+  } catch (err) {
+    console.log('[interfaz_remota] error en prueba de terminal list:', err.message);
+    res.status(500).json({ success: false, error: err.message });
+  }
 });
 
 const server = app.listen(PORT, (err) => {
