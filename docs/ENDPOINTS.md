@@ -474,6 +474,12 @@ SGI conectado, así que la salida del PTY solo se registra en consola (no se tra
 - **Body:** `{ command: string }`
 - **Respuesta:** `{ success: true }`
 
+### `POST /api/command/git-log-structured`
+Log estructurado del repositorio de la sesión (usado por el tab **Repositorio** del panel derecho).
+- Body: `{ sessionId, maxCount }` — ambos requeridos (`maxCount` entero 1–5000).
+- Respuesta: `{ success, commits: [{ hash, shortHash, message, author, date, parents, branches, remotes, tags, isHead }], branches, remotes, tags, total, error }`.
+- Orden `--date-order` sobre `--all`; se usa `execFileSync` y separadores de control, sin interpolar parámetros en el shell.
+
 ### `POST /api/command/git-merge`
 - **Auth:** Requerida
 - **Body:** `{ sessionId: number, ambienteName: string, mensaje?: string, comentar?: "enviar"|"encolar" }`

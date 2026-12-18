@@ -177,7 +177,7 @@ Settings globales compartidas entre todos los workspaces (sin dependencia de wor
 | `sidebar_width_pct` | `'50'` | Porcentaje del panel izquierdo cuando el centro está oculto (5–95%). El derecho ocupa el resto |
 | `sidebar_chat_tab` | `'chats'` / `'servicios'` | Pestaña activa del sidebar izquierdo |
 | `sidebar_right_tab` | `'comentarios'` / `'archivos'` / `'variables'` / `'comandos'` / `'capturas'` | Pestaña activa del panel derecho |
-| `dev_panel_tab` | `'instancias'` / `'repositorio'` / `'tickets'` / `'proyectos'` / `'console_logs'` / `'events'` / `'network_logs'` | Pestaña activa del panel inferior de desarrollo |
+| `dev_panel_tab` | `'instancias'` / `'tickets'` / `'proyectos'` / `'console_logs'` / `'events'` / `'network_logs'` | Pestaña activa del panel inferior de desarrollo |
 | `archivos_tree_width` | `'140'` | Ancho del árbol de archivos en el panel derecho (modo normal) |
 | `archivos_tree_width_full` | `'260'` | Ancho del árbol de archivos cuando el panel derecho ocupa todo el ancho |
 | `capturas_list_width` | `'160'` | Ancho de la lista de capturas (modo normal) |

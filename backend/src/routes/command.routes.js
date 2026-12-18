@@ -2,7 +2,7 @@ import { Router } from 'express';
 import fs from 'fs';
 import fsp from 'fs/promises';
 import path from 'path';
-import { execSync, spawn } from 'child_process';
+import { execSync, execFileSync, spawn } from 'child_process';
 import db from '../config/db.js';
 import dbWorkspaceEnvironments from '../config/dbWorkspaceEnvironments.js';
 import dbCommandHistory from '../config/dbCommandHistory.js';
@@ -255,62 +255,74 @@ router.post('/git-log-graph', async (req, res) => {
 router.post('/git-log-structured', async (req, res) => {
   if (!authGuard(req, res)) return;
   try {
-    const { sessionId, maxCount = 100 } = req.body;
-    let cwd = process.cwd();
-    if (sessionId) {
-      const session = await db('chat_sessions').where({ id: sessionId }).select('cwd').first();
-      if (session && session.cwd) cwd = session.cwd;
+    const { sessionId, maxCount } = req.body;
+    const limit = Number.parseInt(maxCount, 10);
+    if (!Number.isInteger(limit) || limit < 1 || limit > 5000) {
+      return res.status(400).json({ success: false, commits: [], branches: [], remotes: [], tags: [], error: 'maxCount debe ser un entero entre 1 y 5000' });
     }
+    if (!sessionId) {
+      return res.status(400).json({ success: false, commits: [], branches: [], remotes: [], tags: [], error: 'sessionId es requerido' });
+    }
+    const session = await db('chat_sessions').where({ id: sessionId }).select('cwd').first();
+    if (!session || !session.cwd) {
+      return res.status(404).json({ success: false, commits: [], branches: [], remotes: [], tags: [], error: 'La sesión no tiene directorio de trabajo' });
+    }
+    const cwd = session.cwd;
+    const git = (args) => execFileSync('git', args, { cwd, encoding: 'utf-8', maxBuffer: 50 * 1024 * 1024 });
 
-    const logStdout = execSync(
-      `git log --all --format="%H|%h|%s|%an|%ad|%P|%D" --date=short -${maxCount} --topo-order`,
-      { cwd, encoding: 'utf-8', maxBuffer: 10 * 1024 * 1024 }
+    // Separadores de control (US / RS) para que cualquier texto del mensaje sea seguro.
+    const FS = '\x1f';
+    const RS = '\x1e';
+    const logStdout = git([
+      'log', '--all', '--date-order', `--max-count=${limit}`,
+      '--date=format:%Y-%m-%d %H:%M',
+      `--format=%H${FS}%h${FS}%s${FS}%an${FS}%ad${FS}%P${FS}%D${RS}`,
+    ]);
+
+    const remoteNames = new Set(
+      git(['for-each-ref', 'refs/remotes', '--format=%(refname:short)']).split('\n').filter(Boolean)
     );
 
     const commits = [];
-    for (const line of logStdout.trim().split('\n')) {
+    for (const rec of logStdout.split(RS)) {
+      const line = rec.replace(/^\n+/, '');
       if (!line) continue;
-      const parts = line.split('|');
-      const [hash, shortHash, message, author, date, parentHashes, refs] = parts;
-      const parents = parentHashes ? parentHashes.trim().split(/\s+/) : [];
+      const [hash, shortHash, message, author, date, parentHashes, refs] = line.split(FS);
+      const parents = parentHashes ? parentHashes.trim().split(/\s+/).filter(Boolean) : [];
       const refNames = refs ? refs.split(', ').map(r => r.trim()).filter(Boolean) : [];
       const branches = [];
+      const remotes = [];
       const tags = [];
       let isHead = false;
       for (const ref of refNames) {
         if (ref === 'HEAD') { isHead = true; continue; }
-        if (ref.startsWith('tag: ')) { tags.push(ref.replace('tag: ', '')); continue; }
-        if (ref.startsWith('HEAD -> ')) { isHead = true; branches.push(ref.replace('HEAD -> ', '')); continue; }
+        if (ref.startsWith('tag: ')) { tags.push(ref.slice(5)); continue; }
+        if (ref.startsWith('HEAD -> ')) { isHead = true; branches.push(ref.slice(8)); continue; }
+        if (remoteNames.has(ref)) { remotes.push(ref); continue; }
         branches.push(ref);
       }
-      commits.push({ hash, shortHash, message, author, date, parents, branches, tags, isHead });
+      commits.push({ hash, shortHash, message, author, date, parents, branches, remotes, tags, isHead });
     }
 
-    let branchList = [];
-    try {
-      const branchStdout = execSync('git branch --list', { cwd, encoding: 'utf-8' });
-      branchList = branchStdout.split('\n').filter(Boolean).map(line => {
-        const isCurrent = line.startsWith('*');
-        return { name: line.replace(/^\*\s*/, '').trim(), isCurrent };
+    const branchList = git(['for-each-ref', 'refs/heads', '--format=%(HEAD)\t%(refname:short)'])
+      .split('\n').filter(Boolean).map(line => {
+        const [mark, name] = line.split('\t');
+        return { name, isCurrent: mark === '*' };
       });
-    } catch (e) { console.log('[git-log-structured] Error al listar branches:', e.message); }
 
-    let tagCommits = [];
-    try {
-      const tagStdout = execSync(
-        'git for-each-ref refs/tags --format="%(refname:short)|%(objectname)"',
-        { cwd, encoding: 'utf-8' }
-      );
-      tagCommits = tagStdout.split('\n').filter(Boolean).map(line => {
-        const [name, commitHash] = line.split('|');
+    const tagCommits = git(['for-each-ref', 'refs/tags', '--format=%(refname:short)\t%(objectname)'])
+      .split('\n').filter(Boolean).map(line => {
+        const [name, commitHash] = line.split('\t');
         return { name, commitHash };
       });
-    } catch (e) { console.log('[git-log-structured] Error al listar tags:', e.message); }
 
-    res.json({ success: true, commits, branches: branchList, tags: tagCommits, error: null });
+    // Total de commits para saber si hay más por cargar.
+    const total = Number.parseInt(git(['rev-list', '--all', '--count']).trim(), 10);
+
+    res.json({ success: true, commits, branches: branchList, remotes: [...remoteNames], tags: tagCommits, total, error: null });
   } catch (err) {
     console.log('Error en /git-log-structured:', err.message);
-    res.status(500).json({ success: false, commits: [], branches: [], tags: [], error: err.message });
+    res.status(500).json({ success: false, commits: [], branches: [], remotes: [], tags: [], error: err.message });
   }
 });
 

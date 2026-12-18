@@ -11,7 +11,7 @@ Estado actual: las 7 pestañas están hardcodeadas con templates inline y lógic
 | # | Tab ID | Etiqueta | Dificultad | Dependencias |
 |---|--------|----------|-----------|-------------|
 | 1 | `instancias` | Instancias de Desarrollo | ⭐⭐⭐ Alta | `DevInstanceStore`, `ChatStore`, `CommandRegistry`, `ProjectStore`, `ProjectVariablesStore`, estado local, lifecycle polling |
-| 2 | `repositorio` | Repositorio | ⭐ Baja | Renderiza `<RepoView>` existente |
+| 2 | `repositorio` | Repositorio | ⭐ Baja | Renderiza `<RepoView>` existente (luego movido al panel derecho, `sidebarRight`, prioridad 45) |
 | 3 | `tickets` | Tickets | ⭐ Baja | Renderiza `<TicketPanel>` existente |
 | 4 | `proyectos` | Proyectos | ⭐⭐ Media | `ProjectStore`, filtro inline |
 | 5 | `console_logs` | Console Log Navegador | ⭐ Baja | Renderiza `<ConsoleLogPanel>` existente |

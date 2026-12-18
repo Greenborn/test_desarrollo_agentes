@@ -3,6 +3,8 @@ import { ref } from 'vue'
 import { settingSet, settingGet } from '../services/settingService.js'
 
 const API = '/api'
+const DEFAULT_LIMIT = 200
+const LIMIT_STEP = 200
 
 export const useGitStore = defineStore('git', () => {
   const isGitRepo = ref(false)
@@ -12,6 +14,10 @@ export const useGitStore = defineStore('git', () => {
   const branches = ref([])
   const tags = ref([])
   const structuredCommits = ref([])
+  const remotes = ref([])
+  const totalCommits = ref(0)
+  const commitLimit = ref(DEFAULT_LIMIT)
+  const lastUpdated = ref(null)
   const gitZoom = ref(100)
   const chatZoom = ref(100)
   const loading = ref(false)
@@ -23,7 +29,10 @@ export const useGitStore = defineStore('git', () => {
     return branchBySession.value[sessionId] || null
   }
 
-  async function fetchRepoData(sessionId) {
+  // opts.force: relanza aunque haya una carga en curso (refresco manual).
+  // opts.limit: cantidad de commits a pedir (por defecto la actual).
+  async function fetchRepoData(sessionId, opts = {}) {
+    if (opts.limit !== undefined) commitLimit.value = opts.limit
     if (!sessionId) {
       loading.value = false
       isGitRepo.value = false
@@ -31,7 +40,7 @@ export const useGitStore = defineStore('git', () => {
       return
     }
     // Evita relanzar una carga ya en curso para la misma sesión.
-    if (_repoLoadingSession.value && String(_repoLoadingSession.value) === String(sessionId) && loading.value) {
+    if (!opts.force && _repoLoadingSession.value && String(_repoLoadingSession.value) === String(sessionId) && loading.value) {
       return
     }
     _repoLoadingSession.value = sessionId
@@ -60,17 +69,22 @@ export const useGitStore = defineStore('git', () => {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         credentials: 'include',
-        body: JSON.stringify({ sessionId, maxCount: 100 }),
+        body: JSON.stringify({ sessionId, maxCount: commitLimit.value }),
       })
       const structData = await structRes.json()
       if (token !== _repoRequestToken.value) return
 
       if (structData.success) {
         structuredCommits.value = structData.commits
+        remotes.value = structData.remotes || []
+        totalCommits.value = structData.total || structData.commits.length
+        lastUpdated.value = Date.now()
         branches.value = structData.branches || []
         const current = structData.branches.find(b => b.isCurrent)
         branchBySession.value[sessionId] = current ? current.name : null
         tags.value = structData.tags || []
+      } else {
+        console.error('Error al obtener el log del repositorio:', structData.error)
       }
     } catch (err) {
       if (token !== _repoRequestToken.value) return
@@ -82,6 +96,10 @@ export const useGitStore = defineStore('git', () => {
         _repoLoadingSession.value = null
       }
     }
+  }
+
+  function loadMoreCommits(sessionId) {
+    return fetchRepoData(sessionId, { force: true, limit: commitLimit.value + LIMIT_STEP })
   }
 
   async function fetchGitBranch(sessionId) {
@@ -200,6 +218,10 @@ export const useGitStore = defineStore('git', () => {
     branches.value = []
     tags.value = []
     structuredCommits.value = []
+    remotes.value = []
+    totalCommits.value = 0
+    commitLimit.value = DEFAULT_LIMIT
+    lastUpdated.value = null
     gitZoom.value = 100
     chatZoom.value = 100
     loading.value = false
@@ -207,9 +229,9 @@ export const useGitStore = defineStore('git', () => {
 
   return {
     isGitRepo, repoPath, cwd, branchBySession, branches, tags,
-    structuredCommits, gitZoom, chatZoom, loading,
+    structuredCommits, remotes, totalCommits, commitLimit, lastUpdated, gitZoom, chatZoom, loading,
     getCurrentBranch,
-    fetchRepoData, fetchGitBranch, runGitCommand, fetchBranches,
+    fetchRepoData, loadMoreCommits, fetchGitBranch, runGitCommand, fetchBranches,
     loadZoom, saveZoom, zoomIn, zoomOut, resetZoom, setCwd, reset,
   }
 })
