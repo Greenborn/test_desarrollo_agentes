@@ -1,30 +1,72 @@
 <template>
-  <div v-if="activeSessionId" class="ticket-info-bar px-3 d-flex align-items-center gap-2 flex-wrap" :class="ticketInfo ? priorityClass(ticketInfo.priority_id) : 'priority-none'">
-    <template v-if="ticketInfo">
-      <span class="priority-dot" :class="priorityClass(ticketInfo.priority_id)"></span>
-      <span class="ticket-id">#{{ ticketInfo.redmine_id }}</span>
-      <span class="ticket-sep text-muted">—</span>
-      <span class="ticket-subject" :title="ticketInfo.subject">{{ truncatedSubject }}</span>
+  <div
+    v-if="activeSessionId"
+    class="d-flex align-items-center gap-2"
+    :class="isMobile
+      ? 'ticket-info-actions'
+      : ['ticket-info-bar px-3 flex-wrap flex-lg-nowrap', ticketInfo ? priorityClass(ticketInfo.priority_id) : 'priority-none']"
+  >
+    <template v-if="!isMobile">
+      <template v-if="ticketInfo">
+        <span class="priority-dot" :class="priorityClass(ticketInfo.priority_id)"></span>
+        <span class="ticket-id flex-shrink-0">#{{ ticketInfo.redmine_id }}</span>
+        <span class="ticket-sep text-muted">—</span>
+        <span class="ticket-subject" :title="ticketInfo.subject">{{ truncatedSubject }}</span>
+      </template>
+      <button v-else class="btn btn-sm btn-outline-argentina px-2 flex-shrink-0" @click="seleccionarTicket" title="Seleccionar ticket">📌 Seleccionar ticket</button>
+      <span v-if="ramaVisible" class="branch-name ms-2" :class="{ 'branch-mismatch': branchMismatch }" :title="`Rama: ${currentBranchDisplay}`">· rama: {{ currentBranchDisplay }}</span>
     </template>
-    <button v-else class="btn btn-sm btn-outline-argentina px-2" @click="seleccionarTicket" title="Seleccionar ticket">📌 Seleccionar ticket</button>
-    <span v-if="currentBranchDisplay && currentBranchDisplay !== 'Sin repo'" class="branch-name ms-2" :class="{ 'branch-mismatch': branchMismatch }">· rama: {{ currentBranchDisplay }}</span>
-    <div class="ms-auto d-flex align-items-center gap-2">
-      <button v-if="ticketInfo" class="btn btn-sm btn-outline-argentina px-2" @click="modificarTicket" title="Modificar ticket">✏️</button>
-      <button class="btn btn-sm btn-outline-argentina px-2" @click="seleccionarTicket" title="Seleccionar ticket">🔍</button>
-      <button class="btn btn-sm btn-outline-argentina px-2" @click="crearTicket" title="Crear ticket">🎫</button>
-      <button class="btn btn-sm btn-outline-argentina px-2" @click="crearProyecto" title="Crear proyecto">📁</button>
-      <button v-if="!devInstanceRunning" class="btn btn-sm btn-outline-argentina px-2" @click="iniciarInstanciaDev" title="Iniciar instancia desarrollo">▶️</button>
-      <button v-else class="btn btn-sm btn-outline-danger px-2" @click="detenerInstanciaDev" title="Detener instancia desarrollo">⏹️</button>
-      <button class="btn btn-sm btn-outline-argentina px-2" @click="configurarDespliegue" title="Configurar despliegue (deploy.json)">📋</button>
-      <button class="btn btn-sm btn-outline-argentina px-2" @click="generarCommit" title="Generar commit">💾</button>
-      <button class="btn btn-sm btn-outline-argentina px-2" @click="iniciarAgentePorDefecto" @contextmenu.prevent="abrirMenuAgente" :title="tituloBotonAgente">🚀</button>
-      <button class="btn btn-sm btn-outline-argentina px-2" @click="syncSkills" title="Sincronizar configuración de skills del proyecto">⚙️</button>
-      <button class="btn btn-sm btn-outline-argentina px-2" @click="iniciarTerminal" title="Abrir terminal">💻</button>
-      <button class="btn btn-sm btn-outline-argentina px-2" @click="abrirNavegador" title="Abrir navegador Playwright">🌐</button>
-      <button class="btn btn-sm btn-outline-danger px-2" @click="clearChat" title="Limpiar chat">🗑️</button>
-      <div class="zoom-controls d-flex align-items-center gap-1">
+    <div class="ms-auto d-flex align-items-center gap-2 flex-shrink-0">
+      <button
+        v-for="a in accionesEnBarra"
+        :key="a.id"
+        type="button"
+        class="btn btn-sm px-2"
+        :class="a.peligro ? 'btn-outline-danger' : 'btn-outline-argentina'"
+        :title="a.id === 'agente' ? tituloBotonAgente : a.etiqueta"
+        :aria-label="a.etiqueta"
+        @click="a.ejecutar"
+        @contextmenu="onAccionContextMenu($event, a)"
+      >{{ a.icono }}</button>
+      <div v-if="accionesEnMenu.length" class="dropdown">
+        <button
+          type="button"
+          class="btn btn-sm btn-outline-argentina px-2"
+          :class="{ 'ticket-more-touch': isMobile }"
+          data-bs-toggle="dropdown"
+          aria-label="Más acciones"
+          title="Más acciones"
+        >{{ isMobile ? '⋯' : 'Más ▾' }}</button>
+        <ul class="dropdown-menu dropdown-menu-end dropdown-menu-dark ticket-more-menu">
+          <template v-if="isMobile">
+            <li v-if="ticketInfo"><h6 class="dropdown-header text-wrap">#{{ ticketInfo.redmine_id }} — {{ ticketInfo.subject }}</h6></li>
+            <li v-if="ramaVisible"><span class="dropdown-header d-block text-wrap" :class="{ 'branch-mismatch': branchMismatch }">Rama: {{ currentBranchDisplay }}</span></li>
+          </template>
+          <li v-for="a in accionesEnMenu" :key="a.id">
+            <button type="button" class="dropdown-item" :class="{ 'text-danger': a.peligro }" @click="a.ejecutar">
+              <span class="ticket-more-icon">{{ a.icono }}</span>{{ a.etiqueta }}
+            </button>
+          </li>
+          <li><hr class="dropdown-divider" /></li>
+          <li><h6 class="dropdown-header">Agente por defecto</h6></li>
+          <li v-for="(etiqueta, clave) in AGENTES" :key="clave">
+            <button type="button" class="dropdown-item" @click="seleccionarAgentePorDefecto(clave)">
+              <span class="ticket-more-icon ticket-agent-check">{{ agentePorDefecto === clave ? '✓' : '' }}</span>{{ etiqueta }}
+            </button>
+          </li>
+          <li><hr class="dropdown-divider" /></li>
+          <!-- @click.stop: ajustar el zoom no cierra el menú. -->
+          <li class="px-3 py-1 d-flex align-items-center gap-2" @click.stop>
+            <span>Zoom</span>
+            <button type="button" class="btn btn-sm btn-outline-secondary zoom-btn" @click="zoomOut" :disabled="gitStore.chatZoom <= 50" aria-label="Alejar">−</button>
+            <button type="button" class="btn btn-sm btn-link zoom-level" @click="restablecerZoom" title="Restablecer zoom">{{ gitStore.chatZoom }}%</button>
+            <button type="button" class="btn btn-sm btn-outline-secondary zoom-btn" @click="zoomIn" :disabled="gitStore.chatZoom >= 200" aria-label="Acercar">+</button>
+          </li>
+        </ul>
+      </div>
+      <div v-if="!accionesEnMenu.length" class="zoom-controls d-flex align-items-center gap-1">
         <button class="btn btn-sm btn-outline-secondary px-1 zoom-btn" @click="zoomOut" :disabled="gitStore.chatZoom <= 50" title="Alejar">−</button>
-        <span class="zoom-level small" @click="gitStore.chatZoom = 100; gitStore.saveZoom('chat', 100)" style="cursor:pointer; min-width:36px; text-align:center;" title="Restablecer zoom">{{ gitStore.chatZoom }}%</span>
+        <span class="zoom-level small" @click="restablecerZoom" style="cursor:pointer; min-width:36px; text-align:center;" title="Restablecer zoom">{{ gitStore.chatZoom }}%</span>
         <button class="btn btn-sm btn-outline-secondary px-1 zoom-btn" @click="zoomIn" :disabled="gitStore.chatZoom >= 200" title="Acercar">+</button>
       </div>
     </div>
@@ -54,9 +96,14 @@ import { useGitStore } from '../../stores/git.js'
 import { useSettingsStore } from '../../stores/settings.js'
 import { useDevInstanceStore } from '../../stores/devInstance.js'
 import { useCommandRegistry } from '../../composables/useCommandRegistry.js'
+import { useViewport } from '../../composables/useViewport.js'
+
+// Desde este ancho todas las acciones se muestran como botones.
+const ANCHO_TODAS_LAS_ACCIONES = 1600
 
 export default {
   setup() {
+    const { isMobile, viewportWidth } = useViewport()
     const chatStore = useChatStore()
     const gitStore = useGitStore()
     const settingsStore = useSettingsStore()
@@ -298,7 +345,44 @@ export default {
       }, activeSessionId.value)
     }
 
+    function restablecerZoom() {
+      gitStore.chatZoom = 100
+      gitStore.saveZoom('chat', 100)
+    }
+
+    const ramaVisible = computed(() => !!currentBranchDisplay.value && currentBranchDisplay.value !== 'Sin repo')
+
+    const acciones = computed(() => [
+      { id: 'modificar', icono: '✏️', etiqueta: 'Modificar ticket', ejecutar: modificarTicket, visible: !!ticketInfo.value },
+      { id: 'seleccionar', icono: '🔍', etiqueta: 'Seleccionar ticket', ejecutar: seleccionarTicket, visible: true, destacada: true },
+      { id: 'crear-ticket', icono: '🎫', etiqueta: 'Crear ticket', ejecutar: crearTicket, visible: true },
+      { id: 'crear-proyecto', icono: '📁', etiqueta: 'Crear proyecto', ejecutar: crearProyecto, visible: true },
+      { id: 'iniciar-instancia', icono: '▶️', etiqueta: 'Iniciar instancia desarrollo', ejecutar: iniciarInstanciaDev, visible: !devInstanceRunning.value, destacada: true },
+      { id: 'detener-instancia', icono: '⏹️', etiqueta: 'Detener instancia desarrollo', ejecutar: detenerInstanciaDev, visible: devInstanceRunning.value, destacada: true, peligro: true },
+      { id: 'despliegue', icono: '📋', etiqueta: 'Configurar despliegue (deploy.json)', ejecutar: configurarDespliegue, visible: true },
+      { id: 'commit', icono: '💾', etiqueta: 'Generar commit', ejecutar: generarCommit, visible: true, destacada: true },
+      { id: 'agente', icono: '🚀', etiqueta: `Iniciar agente ${AGENTES[agentePorDefecto.value]}`, ejecutar: iniciarAgentePorDefecto, visible: true, destacada: true },
+      { id: 'skills', icono: '⚙️', etiqueta: 'Sincronizar skills del proyecto', ejecutar: syncSkills, visible: true },
+      { id: 'terminal', icono: '💻', etiqueta: 'Abrir terminal', ejecutar: iniciarTerminal, visible: true, destacada: true },
+      { id: 'navegador', icono: '🌐', etiqueta: 'Abrir navegador Playwright', ejecutar: abrirNavegador, visible: true },
+      { id: 'limpiar', icono: '🗑️', etiqueta: 'Limpiar chat', ejecutar: clearChat, visible: true, peligro: true },
+    ].filter(a => a.visible))
+
+    function vaEnBarra(accion) {
+      if (isMobile.value) return false
+      return viewportWidth.value >= ANCHO_TODAS_LAS_ACCIONES || accion.destacada === true
+    }
+    const accionesEnBarra = computed(() => acciones.value.filter(vaEnBarra))
+    const accionesEnMenu = computed(() => acciones.value.filter(a => !vaEnBarra(a)))
+
+    function onAccionContextMenu(e, accion) {
+      if (accion.id !== 'agente') return
+      e.preventDefault()
+      abrirMenuAgente(e)
+    }
+
     return {
+      isMobile, ramaVisible, accionesEnBarra, accionesEnMenu, onAccionContextMenu, restablecerZoom,
       gitStore, ticketInfo, activeSessionId, currentBranchDisplay,
       branchMismatch, truncatedSubject, priorityClass, devInstanceRunning,
       zoomIn, zoomOut,
@@ -347,6 +431,9 @@ export default {
   color: #3fb950;
   font-size: 0.8rem;
   white-space: nowrap;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 .branch-mismatch {
   color: #eab308 !important;
@@ -409,14 +496,14 @@ export default {
 }
 .ticket-agent-menu-title {
   padding: 4px 14px;
-  font-size: 0.7rem;
-  color: #6b7280;
+  font-size: var(--fs-xs);
+  color: #9ca3af;
   text-transform: uppercase;
   letter-spacing: 0.04em;
 }
 .ticket-agent-menu-item {
   padding: 6px 14px;
-  font-size: 0.75rem;
+  font-size: var(--fs-xs);
   color: #e6edf3;
   cursor: pointer;
 }
@@ -428,6 +515,20 @@ export default {
   display: inline-block;
   width: 16px;
   color: #3fb950;
+}
+.ticket-more-menu {
+  min-width: 260px;
+  max-width: min(320px, 90vw);
+  max-height: calc(100dvh - 80px);
+  overflow-y: auto;
+}
+.ticket-more-icon {
+  display: inline-block;
+  width: 26px;
+}
+.ticket-more-touch {
+  min-width: 44px;
+  min-height: 44px;
 }
 .zoom-controls {
   flex-shrink: 0;

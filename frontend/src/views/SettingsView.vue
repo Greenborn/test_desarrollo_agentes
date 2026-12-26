@@ -1,33 +1,44 @@
 <template>
-  <div class="h-100 d-flex flex-column text-light gap-3">
+  <div class="settings-view h-100 d-flex flex-column text-light gap-3">
     <div class="flex-shrink-0">
-      <div class="d-flex gap-2 align-items-center flex-wrap">
+      <div class="settings-header d-flex gap-2 align-items-center flex-wrap">
         <input
           type="text"
-          class="form-control bg-dark text-light border-secondary"
+          class="settings-search form-control bg-dark text-light border-secondary"
           style="min-width: 120px; flex: 3 1 180px;"
           placeholder="Buscar configuración..."
           v-model="searchTerm"
         />
         <select
-          class="form-select bg-dark text-light border-secondary"
+          class="settings-workspace form-select bg-dark text-light border-secondary"
           style="width: auto; min-width: 140px; flex: 0 1 auto;"
+          v-show="!(isMobile && deleteConfirmWs)"
           v-model="selectedWId"
           @change="onWorkspaceChange"
         >
           <option v-for="w in workspaces" :key="w.id" :value="w.id">{{ w.name }}</option>
         </select>
-        <button class="btn btn-sm btn-outline-argentina flex-shrink-0" @click="openCreateModal">+ Nuevo</button>
-        <button class="btn btn-sm btn-outline-argentina flex-shrink-0" @click="openEditModal">Editar</button>
-        <button class="btn btn-sm btn-outline-danger flex-shrink-0" @click="openDeleteConfirm" v-if="selectedWId !== 1">Eliminar</button>
+        <button v-if="!isMobile" class="btn btn-sm btn-outline-argentina flex-shrink-0" @click="openCreateModal">+ Nuevo</button>
+        <button v-if="!isMobile" class="btn btn-sm btn-outline-argentina flex-shrink-0" @click="openEditModal">Editar</button>
+        <button class="btn btn-sm btn-outline-danger flex-shrink-0" @click="openDeleteConfirm" v-if="!isMobile && selectedWId !== 1">Eliminar</button>
         <div v-if="deleteConfirmWs" class="d-flex align-items-center gap-2 ms-1">
           <span class="small text-danger">¿Eliminar "{{ deleteConfirmWs.name }}"?</span>
           <button class="btn btn-sm btn-outline-danger" @click="executeDelete" :disabled="deleting">Sí, eliminar</button>
           <button class="btn btn-sm btn-outline-secondary" @click="cancelDelete">Cancelar</button>
         </div>
-        <button class="btn btn-sm btn-outline-success flex-shrink-0 ms-auto" @click="triggerDbBackup" :disabled="backupRunning">
+        <button v-if="!isMobile" class="btn btn-sm btn-outline-success flex-shrink-0 ms-auto" @click="triggerDbBackup" :disabled="backupRunning">
           {{ backupRunning ? 'Subiendo...' : 'Subir backup a gestión' }}
         </button>
+        <div v-if="isMobile && !deleteConfirmWs" class="dropdown flex-shrink-0">
+          <button type="button" class="btn btn-sm btn-outline-argentina dropdown-toggle" data-bs-toggle="dropdown" aria-expanded="false">Acciones</button>
+          <ul class="dropdown-menu dropdown-menu-end dropdown-menu-dark">
+            <li><button type="button" class="dropdown-item" @click="openCreateModal">+ Nuevo espacio</button></li>
+            <li><button type="button" class="dropdown-item" @click="openEditModal">Editar espacio</button></li>
+            <li v-if="selectedWId !== 1"><button type="button" class="dropdown-item text-danger" @click="openDeleteConfirm">Eliminar espacio</button></li>
+            <li><hr class="dropdown-divider" /></li>
+            <li><button type="button" class="dropdown-item" @click="triggerDbBackup" :disabled="backupRunning">{{ backupRunning ? 'Subiendo...' : 'Subir backup a gestión' }}</button></li>
+          </ul>
+        </div>
       </div>
     </div>
 
@@ -167,24 +178,24 @@
 
             <div v-if="matches('modo envio comentarios predeterminado')">
               <label class="form-label small mb-1 fw-semibold">Modo de envío predeterminado para comentarios</label>
-              <div class="d-flex align-items-center gap-2 mb-1">
-                <span class="small text-nowrap" style="width: 120px;">Commit</span>
+              <div class="settings-row d-flex align-items-center gap-2 mb-1">
+                <span class="settings-row-label small text-nowrap" style="width: 120px;">Commit</span>
                 <select class="form-select form-select-sm bg-dark text-light border-secondary" style="width: auto;" v-model="defaultCommentModeCommitInput">
                   <option value="encolar">Encolar</option>
                   <option value="enviar">Enviar</option>
                 </select>
                 <button class="btn btn-sm btn-argentina" @click="saveDefaultCommentMode('commit')">Guardar</button>
               </div>
-              <div class="d-flex align-items-center gap-2 mb-1">
-                <span class="small text-nowrap" style="width: 120px;">Comentario Ticket</span>
+              <div class="settings-row d-flex align-items-center gap-2 mb-1">
+                <span class="settings-row-label small text-nowrap" style="width: 120px;">Comentario Ticket</span>
                 <select class="form-select form-select-sm bg-dark text-light border-secondary" style="width: auto;" v-model="defaultCommentModeTicketInput">
                   <option value="encolar">Encolar</option>
                   <option value="enviar">Enviar</option>
                 </select>
                 <button class="btn btn-sm btn-argentina" @click="saveDefaultCommentMode('ticket')">Guardar</button>
               </div>
-              <div class="d-flex align-items-center gap-2 mb-1">
-                <span class="small text-nowrap" style="width: 120px;">Diff Ambientes</span>
+              <div class="settings-row d-flex align-items-center gap-2 mb-1">
+                <span class="settings-row-label small text-nowrap" style="width: 120px;">Diff Ambientes</span>
                 <select class="form-select form-select-sm bg-dark text-light border-secondary" style="width: auto;" v-model="defaultCommentModeDiffInput">
                   <option value="encolar">Encolar</option>
                   <option value="enviar">Enviar</option>
@@ -195,32 +206,32 @@
 
             <div v-if="matches('colores prioridad')">
               <label class="form-label small mb-2 fw-semibold">Colores de Prioridad</label>
-              <div class="d-flex align-items-center gap-2 mb-1">
-                <span class="small text-nowrap" style="width: 75px;">Baja</span>
+              <div class="settings-row d-flex align-items-center gap-2 mb-1">
+                <span class="settings-row-label small text-nowrap" style="width: 75px;">Baja</span>
                 <input type="color" class="form-control form-control-color bg-dark border-secondary p-1" style="width: 42px; height: 28px;" v-model="priorityColorLowInput" />
                 <input type="text" class="form-control bg-dark text-light border-secondary font-monospace small" style="width: 90px;" v-model="priorityColorLowInput" placeholder="#hex" />
                 <button class="btn btn-sm btn-argentina ms-auto" @click="savePriorityColor('priority_color_low')">Guardar</button>
               </div>
-              <div class="d-flex align-items-center gap-2 mb-1">
-                <span class="small text-nowrap" style="width: 75px;">Normal</span>
+              <div class="settings-row d-flex align-items-center gap-2 mb-1">
+                <span class="settings-row-label small text-nowrap" style="width: 75px;">Normal</span>
                 <input type="color" class="form-control form-control-color bg-dark border-secondary p-1" style="width: 42px; height: 28px;" v-model="priorityColorNormalInput" />
                 <input type="text" class="form-control bg-dark text-light border-secondary font-monospace small" style="width: 90px;" v-model="priorityColorNormalInput" placeholder="#hex" />
                 <button class="btn btn-sm btn-argentina ms-auto" @click="savePriorityColor('priority_color_normal')">Guardar</button>
               </div>
-              <div class="d-flex align-items-center gap-2 mb-1">
-                <span class="small text-nowrap" style="width: 75px;">Alta</span>
+              <div class="settings-row d-flex align-items-center gap-2 mb-1">
+                <span class="settings-row-label small text-nowrap" style="width: 75px;">Alta</span>
                 <input type="color" class="form-control form-control-color bg-dark border-secondary p-1" style="width: 42px; height: 28px;" v-model="priorityColorHighInput" />
                 <input type="text" class="form-control bg-dark text-light border-secondary font-monospace small" style="width: 90px;" v-model="priorityColorHighInput" placeholder="#hex" />
                 <button class="btn btn-sm btn-argentina ms-auto" @click="savePriorityColor('priority_color_high')">Guardar</button>
               </div>
-              <div class="d-flex align-items-center gap-2 mb-1">
-                <span class="small text-nowrap" style="width: 75px;">Urgente</span>
+              <div class="settings-row d-flex align-items-center gap-2 mb-1">
+                <span class="settings-row-label small text-nowrap" style="width: 75px;">Urgente</span>
                 <input type="color" class="form-control form-control-color bg-dark border-secondary p-1" style="width: 42px; height: 28px;" v-model="priorityColorUrgentInput" />
                 <input type="text" class="form-control bg-dark text-light border-secondary font-monospace small" style="width: 90px;" v-model="priorityColorUrgentInput" placeholder="#hex" />
                 <button class="btn btn-sm btn-argentina ms-auto" @click="savePriorityColor('priority_color_urgent')">Guardar</button>
               </div>
-              <div class="d-flex align-items-center gap-2 mb-1">
-                <span class="small text-nowrap" style="width: 75px;">Inmediata</span>
+              <div class="settings-row d-flex align-items-center gap-2 mb-1">
+                <span class="settings-row-label small text-nowrap" style="width: 75px;">Inmediata</span>
                 <input type="color" class="form-control form-control-color bg-dark border-secondary p-1" style="width: 42px; height: 28px;" v-model="priorityColorImmediateInput" />
                 <input type="text" class="form-control bg-dark text-light border-secondary font-monospace small" style="width: 90px;" v-model="priorityColorImmediateInput" placeholder="#hex" />
                 <button class="btn btn-sm btn-argentina ms-auto" @click="savePriorityColor('priority_color_immediate')">Guardar</button>
@@ -377,15 +388,15 @@
             <div v-if="matches('resoluciones pantalla resolucion')">
               <label class="form-label small mb-1 fw-semibold">Resoluciones de Pantalla</label>
               <div class="small text-muted mb-1">Usadas por /navegador_iniciar --resolution=ID</div>
-              <div v-for="(res, i) in resolutionsEdit" :key="i" class="d-flex gap-1 mb-1 align-items-center">
-                <input type="text" class="form-control form-control-sm bg-dark text-light border-secondary font-monospace" style="width: 100px;" placeholder="id" v-model="resolutionsEdit[i].id" />
+              <div v-for="(res, i) in resolutionsEdit" :key="i" class="settings-row d-flex gap-1 mb-1 align-items-center">
+                <input type="text" class="settings-row-label form-control form-control-sm bg-dark text-light border-secondary font-monospace" style="width: 100px;" placeholder="id" v-model="resolutionsEdit[i].id" />
                 <input type="number" class="form-control form-control-sm bg-dark text-light border-secondary font-monospace" style="width: 65px;" placeholder="ancho" v-model.number="resolutionsEdit[i].width" min="1" />
                 <span class="text-muted small">x</span>
                 <input type="number" class="form-control form-control-sm bg-dark text-light border-secondary font-monospace" style="width: 65px;" placeholder="alto" v-model.number="resolutionsEdit[i].height" min="1" />
                 <button class="btn btn-sm btn-outline-danger py-0 px-1" @click="removeResolution(i)" title="Eliminar">✕</button>
               </div>
-              <div class="d-flex gap-1 mb-1 align-items-center">
-                <input type="text" class="form-control form-control-sm bg-dark text-light border-secondary font-monospace" style="width: 100px;" placeholder="nuevo id" v-model="newResId" />
+              <div class="settings-row d-flex gap-1 mb-1 align-items-center">
+                <input type="text" class="settings-row-label form-control form-control-sm bg-dark text-light border-secondary font-monospace" style="width: 100px;" placeholder="nuevo id" v-model="newResId" />
                 <input type="number" class="form-control form-control-sm bg-dark text-light border-secondary font-monospace" style="width: 65px;" placeholder="ancho" v-model.number="newResWidth" min="1" />
                 <span class="text-muted small">x</span>
                 <input type="number" class="form-control form-control-sm bg-dark text-light border-secondary font-monospace" style="width: 65px;" placeholder="alto" v-model.number="newResHeight" min="1" />
@@ -446,8 +457,8 @@
           <div class="card-body d-flex flex-column gap-2">
             <div v-if="matches('ambientes entorno dev tst prd')">
               <div class="small text-muted mb-1">Ambientes de trabajo con rama y descripción</div>
-              <div v-for="(env, i) in envStore.list" :key="env.id || i" class="d-flex gap-1 mb-1 align-items-center">
-                <input type="text" class="form-control form-control-sm bg-dark text-light border-secondary font-monospace" style="width: 70px;" placeholder="nombre" v-model="envStore.list[i].name" />
+              <div v-for="(env, i) in envStore.list" :key="env.id || i" class="settings-row d-flex gap-1 mb-1 align-items-center">
+                <input type="text" class="settings-row-label form-control form-control-sm bg-dark text-light border-secondary font-monospace" style="width: 70px;" placeholder="nombre" v-model="envStore.list[i].name" />
                 <input type="text" class="form-control form-control-sm bg-dark text-light border-secondary font-monospace" style="width: 85px;" placeholder="rama" v-model="envStore.list[i].branch" />
                 <input type="text" class="form-control form-control-sm bg-dark text-light border-secondary" style="flex: 1;" placeholder="descripción" v-model="envStore.list[i].description" />
                 <button class="btn btn-sm btn-outline-argentina py-0 px-1" @click="envStore.save(i, selectedWId)" title="Guardar">✓</button>
@@ -456,8 +467,8 @@
                 <button v-if="deleteEnvIndex === i" class="btn btn-sm btn-outline-danger py-0 px-1" @click="executeDeleteEnv(i)">Sí</button>
                 <button v-if="deleteEnvIndex === i" class="btn btn-sm btn-outline-secondary py-0 px-1" @click="cancelDeleteEnv()">No</button>
               </div>
-              <div class="d-flex gap-1 mt-1 align-items-center">
-                <input type="text" class="form-control form-control-sm bg-dark text-light border-secondary font-monospace" style="width: 70px;" placeholder="nombre" v-model="newEnvName" />
+              <div class="settings-row d-flex gap-1 mt-1 align-items-center">
+                <input type="text" class="settings-row-label form-control form-control-sm bg-dark text-light border-secondary font-monospace" style="width: 70px;" placeholder="nombre" v-model="newEnvName" />
                 <input type="text" class="form-control form-control-sm bg-dark text-light border-secondary font-monospace" style="width: 85px;" placeholder="rama" v-model="newEnvBranch" />
                 <input type="text" class="form-control form-control-sm bg-dark text-light border-secondary" style="flex: 1;" placeholder="descripción" v-model="newEnvDescription" />
                 <button class="btn btn-sm btn-outline-argentina py-0 px-1" @click="addEnvironment">+ Agregar</button>
@@ -481,7 +492,7 @@
                 v-model="skillRepoUrlInput"
                 placeholder="https://github.com/usuario/repo-skills.git"
               />
-              <div class="d-flex gap-2 mt-2">
+              <div class="d-flex flex-wrap gap-2 mt-2">
                 <button class="btn btn-sm btn-argentina" @click="saveSkillRepoUrl" :disabled="cloningRepo">
                   {{ cloningRepo ? 'Clonando...' : 'Guardar URL' }}
                 </button>
@@ -509,6 +520,7 @@
 </template>
 
 <script>
+import { useViewport } from '../composables/useViewport.js'
 import { ref, onMounted, watch } from 'vue'
 import { storeToRefs } from 'pinia'
 import { useSettingsStore } from '../stores/settings.js'
@@ -521,6 +533,7 @@ import WorkspaceFormModal from '../components/modals/WorkspaceFormModal.vue'
 
 export default {
   setup() {
+    const { isMobile } = useViewport()
     const settings = useSettingsStore()
     const wsStore = useWorkspaceStore()
     const chatStore = useChatStore()
@@ -1098,7 +1111,7 @@ export default {
       onWorkspaceChange,
       skillRepoUrlInput, cloningRepo, repoCloneMessage, repoCloneError,
       saveSkillRepoUrl, saveAndCloneSkillRepo,
-      openCreateModal, openEditModal, openDeleteConfirm, cancelDelete, executeDelete, deleteConfirmWs, deleting,
+      isMobile, openCreateModal, openEditModal, openDeleteConfirm, cancelDelete, executeDelete, deleteConfirmWs, deleting,
       triggerDbBackup, backupRunning,
       removeEnvironment, executeDeleteEnv, cancelDeleteEnv, addEnvironment,
       saveDefaultCommentMode,
@@ -1109,22 +1122,26 @@ export default {
 </script>
 
 <style>
-.btn-argentina {
-  background-color: #75AADB;
-  color: #fff;
-  border: 1px solid #75AADB;
-}
-.btn-argentina:hover {
-  background-color: #5a8fc0;
-  color: #fff;
-}
-.btn-outline-argentina {
-  background-color: transparent;
-  color: #75AADB;
-  border: 1px solid #75AADB;
-}
-.btn-outline-argentina:hover {
-  background-color: #1a2744;
-  color: #75AADB;
+@media (max-width: 767.98px), (max-height: 500px) and (pointer: coarse) {
+  /* Cabecera en dos filas: buscador arriba; espacio de trabajo y acciones debajo. */
+  .settings-view .settings-header > .settings-search.settings-search {
+    flex: 1 0 100% !important;
+  }
+  .settings-view .settings-header > .settings-workspace {
+    flex: 1 1 0 !important;
+    min-width: 0 !important;
+  }
+  /* Filas con anchos fijos: la etiqueta ocupa su propia línea y el resto puede bajar. */
+  .settings-view .settings-row {
+    flex-wrap: wrap;
+  }
+  .settings-view .settings-row > .settings-row-label {
+    width: 100% !important;
+  }
+  .settings-view .settings-row > :is(input[type='number'], input[type='text']:not(.settings-row-label), select) {
+    flex: 1 1 80px !important;
+    width: auto !important;
+    min-width: 0;
+  }
 }
 </style>

@@ -20,6 +20,7 @@ import {
   detachAllRemoteTerminals,
   setRemoteTerminalEmitter,
 } from './remoteTerminal.js';
+import { proxyHttp } from './webProxy.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
@@ -126,7 +127,14 @@ function resumirChunk(data) {
   return { uploadId: body.uploadId, index: body.index, offset: body.offset, bytes };
 }
 
+// El visor web mueve muchas peticiones con cookies, tokens y cuerpos: al log solo va el destino.
+function resumirProxy(data) {
+  if (!data || typeof data !== 'object') return data;
+  return { metodo: data.metodo, puerto: data.puerto, ruta: data.ruta };
+}
+
 function sanitizeLogData(event, data) {
+  if (event === 'interfaz-remota:proxy:http') return resumirProxy(data);
   if (event === 'interfaz-remota:almacenamiento:subir:chunk') return resumirChunk(data);
   return data;
 }
@@ -368,6 +376,9 @@ export function connectInterfazRemotaWs(gestionUrl, token) {
   socket.on('interfaz-remota:almacenamiento:subir:chunk', localHandler((body) => subirAlmacenamientoChunk(body)));
   socket.on('interfaz-remota:almacenamiento:subir:finalizar', localHandler((body) => subirAlmacenamientoFinalizar(body)));
   socket.on('interfaz-remota:almacenamiento:subir:cancelar', localHandler((body) => subirAlmacenamientoCancelar(body)));
+
+  // Visor web: peticiones HTTP hacia proyectos levantados en localhost.
+  socket.on('interfaz-remota:proxy:http', localHandler((body) => proxyHttp(body)));
 
   socket.onAny((event, ...args) => {
     // Los eventos con ACK llegan como (payload, callback). Se descarta el callback para

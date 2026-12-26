@@ -1,9 +1,15 @@
 <template>
+  <div v-if="isTablet && !rightPanelHidden" class="mobile-backdrop" @click="ui.toggleRightPanel()"></div>
   <div
+    ref="rootRef"
     class="sidebar-right d-flex flex-column h-100 bg-dark"
-    :class="{ collapsed: rightPanelCollapsed }"
+    :class="isOverlay ? { 'mobile-overlay': true, 'tablet-overlay': isTablet, open: !rightPanelHidden } : { collapsed: rightPanelHidden }"
     :style="sidebarStyle"
   >
+    <div v-if="isOverlay" class="mobile-panel-header">
+      <span>Panel derecho</span>
+      <button type="button" class="mobile-panel-close" aria-label="Cerrar panel derecho" @click="ui.toggleRightPanel()">&times;</button>
+    </div>
     <TabPanel
       class="flex-grow-1"
       style="min-height: 0;"
@@ -15,7 +21,7 @@
       @select="onSelect"
       @reorder="ctl.reorder"
     />
-    <div class="sidebar-right-resize-handle" @mousedown.prevent="onResizeStart">
+    <div v-if="!isOverlay" class="sidebar-right-resize-handle drag-handle drag-handle-col" @pointerdown="onResizeStart">
       <div class="sidebar-right-resize-handle-bar"></div>
     </div>
   </div>
@@ -29,14 +35,21 @@ import { useUiStore } from '../../stores/ui.js'
 import { useChatStore } from '../../stores/chat.js'
 import { useActiveComponentsStore } from '../../stores/activeComponents.js'
 import { useModuleRegistry } from '../../composables/useModuleRegistry.js'
+import { useTabBarScroll } from '../../composables/useTabBarScroll.js'
+import { useViewport } from '../../composables/useViewport.js'
+import { useDragResize } from '../../composables/useDragResize.js'
 
 export default {
   components: { TabPanel },
   setup() {
+    const rootRef = ref(null)
+    useTabBarScroll(rootRef)
+
     const ui = useUiStore()
+    const { isTablet } = useViewport()
     const chat = useChatStore()
     const ac = useActiveComponentsStore()
-    const { rightPanelCollapsed, rightPanelWidth, centralPanelCollapsed, sidebarWidthPct, sidebarCollapsed, sidebarRightTabOrder } = storeToRefs(ui)
+    const { rightPanelOverlay: isOverlay, rightPanelHidden, rightPanelWidth, effectiveRightPanelWidth, centralPanelHidden, sidebarWidthPct, sidebarHidden, sidebarRightTabOrder } = storeToRefs(ui)
     const { activeSessionId, sessions } = storeToRefs(chat)
     const { sidebarRightTabs } = useModuleRegistry()
 
@@ -91,49 +104,47 @@ export default {
     })
 
     const sidebarStyle = computed(() => {
-      if (rightPanelCollapsed.value) return {}
-      if (centralPanelCollapsed.value) {
-        if (sidebarCollapsed.value) {
+      if (isOverlay.value || rightPanelHidden.value) return {}
+      if (centralPanelHidden.value) {
+        if (sidebarHidden.value) {
           return { flex: '1 1 100%', minWidth: '5vw' }
         }
         const rightPct = 100 - sidebarWidthPct.value
         return { flex: `0 0 ${rightPct}%`, minWidth: '5vw' }
       }
-      return { width: rightPanelWidth.value + 'px', minWidth: rightPanelWidth.value + 'px' }
+      return { width: effectiveRightPanelWidth.value + 'px', minWidth: effectiveRightPanelWidth.value + 'px' }
     })
 
-    function onResizeStart(e) {
-      const resizeHandle = e.currentTarget
-
-      function onMouseMove(e) {
+    let resizeHandle
+    const onResizeStart = useDragResize({
+      cursor: 'col-resize',
+      onStart(e) {
+        // En móvil no se redimensiona: no debe alterarse el tamaño guardado.
+        if (ui.mobilePanel) return false
+        resizeHandle = e.currentTarget
+      },
+      onMove(e) {
         if (ui.centralPanelCollapsed) {
           const container = resizeHandle.closest('.sidebar-right')?.parentElement
           const containerWidth = container ? container.getBoundingClientRect().width : window.innerWidth
           const rightPct = ((containerWidth - e.clientX) / containerWidth) * 100
           ui.setSidebarWidthPct(100 - Math.max(5, Math.min(95, rightPct)))
         } else {
-          const leftWidth = ui.sidebarCollapsed ? 0 : ui.sidebarWidth
-          const maxAllowed = Math.max(window.innerWidth * 0.05, window.innerWidth - leftWidth - window.innerWidth * 0.05)
-          rightPanelWidth.value = Math.max(window.innerWidth * 0.05, Math.min(maxAllowed, window.innerWidth - e.clientX))
+          const { min, max } = ui.rightPanelLimits
+          rightPanelWidth.value = Math.max(min, Math.min(max, window.innerWidth - e.clientX))
         }
-      }
-
-      function onMouseUp() {
-        document.removeEventListener('mousemove', onMouseMove)
-        document.removeEventListener('mouseup', onMouseUp)
-        document.body.style.cursor = ''
-        document.body.style.userSelect = ''
+      },
+      onEnd() {
         ui.saveLayoutPrefs()
-      }
-
-      document.addEventListener('mousemove', onMouseMove)
-      document.addEventListener('mouseup', onMouseUp)
-      document.body.style.cursor = 'col-resize'
-      document.body.style.userSelect = 'none'
-    }
+      },
+    })
 
     return {
-      rightPanelCollapsed,
+      rootRef,
+      ui,
+      isTablet,
+      isOverlay,
+      rightPanelHidden,
       sidebarStyle,
       ctl,
       onSelect,
@@ -156,6 +167,21 @@ export default {
   padding: 0;
   border: none;
   overflow: hidden;
+}
+.sidebar-right.mobile-overlay {
+  display: none !important;
+  position: absolute;
+  inset: 0;
+  z-index: 1035;
+  border: none;
+}
+.sidebar-right.mobile-overlay.open {
+  display: flex !important;
+}
+.sidebar-right.mobile-overlay.tablet-overlay {
+  left: auto;
+  width: min(420px, 60vw);
+  border-left: 1px solid #374151;
 }
 .sidebar-right-resize-handle {
   position: absolute;

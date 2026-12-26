@@ -358,6 +358,18 @@ Todos devuelven `{ success, data }` o `{ success: false, error }`.
   event loop del sistema dev.
 - El frontend SGI filtra los eventos por `terminalId` + `chatSessionId`.
 
+## Evento `interfaz-remota:proxy:http`
+
+Visor web del SGI (solo ADMIN, `desarrollo:proxy:http`): petición HTTP contra un proyecto levantado en `localhost`. Implementado en `interfaz_remota/src/webProxy.js`.
+
+Request: `{ visorId, puerto, puertoOrigen, metodo, ruta, headers: [[nombre, valor]], cuerpo: binario|null }`
+
+Response (ack): `{ success, status, headers: [[nombre, valor]], cuerpo: binario, gzip }` o `{ success: false, error }`
+
+- Las cookies se guardan en este servicio por `visorId` (en memoria).
+- Sin WebSocket ni SSE. Plazo 40 s; respuesta hasta 40 MB sin comprimir y 12 MB enviados.
+- En el log io solo se registran método, puerto y ruta.
+
 ## Consideraciones
 
 - Todas las sesiones se devuelven **sin filtrar por usuario ni workspace** (no hay sesión HTTP en el

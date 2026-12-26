@@ -73,13 +73,13 @@
             ref="newNameInputRef"
           />
           <button class="btn btn-sm py-0 px-1" style="font-size: 0.65rem; background: rgba(34, 197, 94, 0.15); color: #22c55e; border: 1px solid rgba(34, 197, 94, 0.3);" @click="confirmNewRecording">✓</button>
-          <button class="btn btn-sm py-0 px-1" style="font-size: 0.65rem; background: none; color: #6b7280; border: 1px solid #374151;" @click="cancelNewRecording">✕</button>
+          <button class="btn btn-sm py-0 px-1" style="font-size: 0.65rem; background: none; color: #9ca3af; border: 1px solid #374151;" @click="cancelNewRecording">✕</button>
         </div>
         <button v-else class="btn btn-sm py-0 w-100 text-start new-recording-btn" @click="showNewRecordingInput = true; newRecordingName = ''">
           <span class="small">+ Nueva grabación</span>
         </button>
       </div>
-      <div class="recording-list-resize-handle" @mousedown.prevent="onRecordingListResizeStart">
+      <div class="recording-list-resize-handle drag-handle drag-handle-col" @pointerdown="onRecordingListResizeStart">
         <div class="recording-list-resize-handle-bar"></div>
       </div>
     </div>
@@ -151,7 +151,7 @@
           >{{ queryExecuting ? 'Consultando...' : '▶ Ejecutar' }}</button>
           <button
             class="btn btn-sm py-0 px-2"
-            style="font-size: 0.65rem; background: none; color: #6b7280; border: 1px solid #374151;"
+            style="font-size: 0.65rem; background: none; color: #9ca3af; border: 1px solid #374151;"
             @click="showQueryForm = false"
           >✕</button>
         </div>
@@ -308,6 +308,7 @@ import { useModal } from '@greenborn/vue-greenborn-modal-manager'
 import { storeToRefs } from 'pinia'
 import { useComponentContextMenu } from '../../composables/useComponentContextMenu.js'
 import { adjustContextMenuPosition } from '../../utils/contextMenu.js'
+import { useDragResize } from '../../composables/useDragResize.js'
 
 export default {
   setup() {
@@ -712,28 +713,21 @@ export default {
       }
     }
 
-    function onRecordingListResizeStart(e) {
-      const startX = e.clientX
-      const startWidth = uiStore.recordingListWidth
-
-      function onMouseMove(e) {
+    let startX, startWidth
+    const onRecordingListResizeStart = useDragResize({
+      cursor: 'col-resize',
+      onStart(e) {
+        startX = e.clientX
+        startWidth = uiStore.recordingListWidth
+      },
+      onMove(e) {
         const newWidth = Math.max(140, Math.min(400, startWidth + e.clientX - startX))
         uiStore.recordingListWidth = newWidth
-      }
-
-      function onMouseUp() {
-        document.removeEventListener('mousemove', onMouseMove)
-        document.removeEventListener('mouseup', onMouseUp)
-        document.body.style.cursor = ''
-        document.body.style.userSelect = ''
+      },
+      onEnd() {
         uiStore.saveLayoutPrefs()
-      }
-
-      document.addEventListener('mousemove', onMouseMove)
-      document.addEventListener('mouseup', onMouseUp)
-      document.body.style.cursor = 'col-resize'
-      document.body.style.userSelect = 'none'
-    }
+      },
+    })
 
     const EVENT_LABELS = {
       click: 'Click',
@@ -1273,7 +1267,7 @@ export default {
 }
 .event-meta {
   font-size: 0.62rem;
-  color: #6b7280;
+  color: #9ca3af;
   gap: 8px;
 }
 .event-selector {

@@ -1,13 +1,13 @@
 <template>
-  <div class="mb-3" :class="msg.role === 'user' || msg.role === 'command' ? 'text-end' : 'text-start'" @contextmenu.prevent="$emit('contextmenu', $event, msg)">
-    <div v-if="msg.role === 'command'" class="d-inline-block rounded-3 p-2 text-start font-monospace" style="max-width: 90%; background: #1a2744; border: 1px solid #E8B800; color: #E8B800;">
+  <div class="chat-msg mb-3" :class="msg.role === 'user' || msg.role === 'command' ? 'text-end' : 'text-start'" ref="rootEl" @contextmenu="onNativeContextMenu">
+    <div v-if="msg.role === 'command'" class="msg-bubble msg-bubble-compact d-inline-block rounded-3 p-2 text-start font-monospace" style="background: #1a2744; border: 1px solid #E8B800; color: #E8B800;">
       {{ msg.content }}
     </div>
-    <div v-else-if="msg.role === 'result'" class="d-inline-block rounded-3 p-2 text-start font-monospace small" style="max-width: 90%; background: #16213e; border: 1px solid #75AADB; color: #e0e0e0;">
+    <div v-else-if="msg.role === 'result'" class="msg-bubble msg-bubble-compact d-inline-block rounded-3 p-2 text-start font-monospace small" style="background: #16213e; border: 1px solid #75AADB; color: #e0e0e0;">
       <ChatFormatter v-if="!isRaw" :text="msg.content" />
       <pre v-else class="mb-0" style="white-space: pre-wrap; word-break: break-word; overflow-wrap: break-word;">{{ msg.content }}</pre>
     </div>
-    <div v-else-if="msg.role === 'opencode_control'" class="d-block w-100 rounded-3 p-3 text-start" style="background: #1a2744; border: 1px solid #75AADB; color: #e0e0e0;">
+    <div v-else-if="msg.role === 'opencode_control'" class="msg-bubble d-block w-100 rounded-3 p-3 text-start" style="background: #1a2744; border: 1px solid #75AADB; color: #e0e0e0;">
       <ChatGenerarCommitForm v-if="parsedControl && parsedControl.controlType === 'generar_commit_form'" :models="parsedControl.models || []" :modelValue="parsedControl.modelValue || ''" :thinkingOptions="parsedControl.thinkingOptions || []" :thinkingValue="parsedControl.thinkingValue || ''" :temperatureOptions="parsedControl.temperatureOptions || []" :temperatureValue="parsedControl.temperatureValue || ''" :modeValue="parsedControl.modeValue || 'Plan'" :run-command-enabled="runCommandEnabled" :run-command-id="runCommandId" :commands="projectCommands" @confirm="(val) => $emit('control-confirm', { controlId: parsedControl.controlId, value: val })" @update:run-command-enabled="onRunCommandEnabled" @update:run-command-id="onRunCommandId" />
       <ChatOpencodeForm v-else-if="parsedControl && parsedControl.controlType === 'opencode_form'" :models="parsedControl.models || []" :modelValue="parsedControl.modelValue || ''" :thinkingOptions="parsedControl.thinkingOptions || []" :thinkingValue="parsedControl.thinkingValue || ''" :temperatureOptions="parsedControl.temperatureOptions || []" :temperatureValue="parsedControl.temperatureValue || ''" :modeValue="parsedControl.modeValue || 'Build'" :placeholder="parsedControl.placeholder || ''" :rows="parsedControl.rows || 3" :prefill="parsedControl.prefill || ''" :sessionId="String(parsedControl.sessionId ?? '')" @confirm="(val) => $emit('control-confirm', { controlId: parsedControl.controlId, value: val })" />
       <ChatControlFollowup v-else-if="parsedControl && parsedControl.controlType === 'followup'" :models="parsedControl.models || []" :modelValue="parsedControl.modelValue || ''" :thinkingOptions="parsedControl.thinkingOptions || []" :thinkingValue="parsedControl.thinkingValue || ''" :placeholder="parsedControl.placeholder || ''" @confirm="(val) => $emit('control-confirm', { controlId: parsedControl.controlId, value: val })" />
@@ -43,10 +43,10 @@
         <pre class="mb-0 small" style="white-space: pre-wrap; word-break: break-word; overflow-wrap: break-word;">{{ msg.content }}</pre>
       </div>
     </div>
-    <div v-else-if="msg.role === 'opencode_confirmed'" class="d-inline-block rounded-3 p-2 text-start font-monospace small" style="max-width: 90%; background: #1a2744; border: 1px solid #75AADB; color: #75AADB;">
+    <div v-else-if="msg.role === 'opencode_confirmed'" class="msg-bubble msg-bubble-compact d-inline-block rounded-3 p-2 text-start font-monospace small" style="background: #1a2744; border: 1px solid #75AADB; color: #75AADB;">
       {{ msg.content }}
     </div>
-    <div v-else-if="msg.role === 'opencode_stream'" class="d-block w-100 rounded-3 p-3 text-start" style="background: #1a2744; border: 1px solid #75AADB; color: #f0f0f0;">
+    <div v-else-if="msg.role === 'opencode_stream'" class="msg-bubble d-block w-100 rounded-3 p-3 text-start" style="background: #1a2744; border: 1px solid #75AADB; color: #f0f0f0;">
       <div v-if="msg.thinking" class="mb-2">
         <button class="btn btn-sm w-100 text-start btn-outline-argentina" data-bs-toggle="collapse" :data-bs-target="'#think-' + uid">
           🧠 Razonando...
@@ -57,7 +57,7 @@
       </div>
       <ChatFormatter v-if="!isRaw" :text="msg.content" /><pre v-else class="mb-0" style="white-space: pre-wrap; word-break: break-word; overflow-wrap: break-word;">{{ msg.content }}</pre><span v-if="msg.streaming" class="blink">▌</span>
     </div>
-    <div v-else-if="msg.role === 'opencode_result'" class="d-block w-100 rounded-3 p-3 text-start" style="background: #1a2744; border: 1px solid #75AADB; color: #f0f0f0;">
+    <div v-else-if="msg.role === 'opencode_result'" class="msg-bubble d-block w-100 rounded-3 p-3 text-start" style="background: #1a2744; border: 1px solid #75AADB; color: #f0f0f0;">
       <div v-if="msg.thinking" class="mb-2">
         <button class="btn btn-sm w-100 text-start btn-outline-argentina" data-bs-toggle="collapse" :data-bs-target="'#think-' + uid">
           🧠 Razonamiento interno
@@ -69,41 +69,40 @@
       <ChatFormatter v-if="!isRaw" :text="msg.content" /><pre v-else class="mb-0" style="white-space: pre-wrap; word-break: break-word; overflow-wrap: break-word;">{{ msg.content }}</pre>
       <div v-if="parsedInfo && parsedInfo.hash" class="mt-2 small" style="color: #75AADB;">Hash: {{ parsedInfo.hash }}</div>
     </div>
-    <div v-else-if="msg.role === 'opencode_info'" class="d-block w-100 rounded-3 p-2 text-start small" style="background: #1a2744; border: 1px solid #374151; color: #9ca3af;">
+    <div v-else-if="msg.role === 'opencode_info'" class="msg-bubble d-block w-100 rounded-3 p-2 text-start small" style="background: #1a2744; border: 1px solid #374151; color: #9ca3af;">
       <template v-if="parsedInfoContent">
-        <div class="mb-1 fw-semibold" style="color: #f0f0f0; font-size: 0.75rem;">{{ parsedInfoContent.summary }}</div>
+        <div class="mb-1 fw-semibold" style="color: #f0f0f0; font-size: var(--fs-xs);">{{ parsedInfoContent.summary }}</div>
 
         <template v-if="parsedInfoContent.type === 'network_errors'">
           <div v-for="(log, i) in parsedInfoContent.errors" :key="i" class="d-flex align-items-start gap-2 py-1" style="border-bottom: 1px solid rgba(255,255,255,0.04);">
-            <span class="badge flex-shrink-0 mt-1" :class="log.type === 'error' ? 'bg-danger' : 'bg-warning text-dark'" style="font-size: 0.55rem; font-family: monospace;">{{ log.method || 'REQ' }}</span>
-            <span v-if="log.status_code" class="badge flex-shrink-0 mt-1" :class="log.status_code >= 500 ? 'bg-danger' : 'bg-warning text-dark'" style="font-size: 0.55rem;">{{ log.status_code }}</span>
-            <span v-else class="badge flex-shrink-0 mt-1 bg-danger" style="font-size: 0.55rem;">ERR</span>
+            <span class="badge flex-shrink-0 mt-1" :class="log.type === 'error' ? 'bg-danger' : 'bg-warning text-dark'" style="font-size: var(--fs-badge); font-family: monospace;">{{ log.method || 'REQ' }}</span>
+            <span v-if="log.status_code" class="badge flex-shrink-0 mt-1" :class="log.status_code >= 500 ? 'bg-danger' : 'bg-warning text-dark'" style="font-size: var(--fs-badge);">{{ log.status_code }}</span>
+            <span v-else class="badge flex-shrink-0 mt-1 bg-danger" style="font-size: var(--fs-badge);">ERR</span>
             <div class="min-w-0 flex-grow-1">
-              <div :style="{ color: log.type === 'error' ? '#ef4444' : '#eab308' }" style="word-break: break-all; white-space: pre-wrap; font-size: 0.7rem;">{{ log.url }}</div>
-              <div v-if="log.error" class="mt-1" style="color: #f59e0b; font-size: 0.6rem;">{{ log.error }}</div>
+              <div :style="{ color: log.type === 'error' ? '#ef4444' : '#eab308' }" style="word-break: break-all; white-space: pre-wrap; font-size: var(--fs-xs);">{{ log.url }}</div>
+              <div v-if="log.error" class="mt-1" style="color: #f59e0b; font-size: var(--fs-xs);">{{ log.error }}</div>
             </div>
           </div>
         </template>
 
         <template v-else>
           <div v-for="(log, i) in parsedInfoContent.errors" :key="i" class="d-flex align-items-start gap-2 py-1" style="border-bottom: 1px solid rgba(255,255,255,0.04);">
-            <span class="badge flex-shrink-0 mt-1" :class="log.type === 'error' ? 'bg-danger' : 'bg-warning text-dark'" style="font-size: 0.55rem;">{{ log.type }}</span>
+            <span class="badge flex-shrink-0 mt-1" :class="log.type === 'error' ? 'bg-danger' : 'bg-warning text-dark'" style="font-size: var(--fs-badge);">{{ log.type }}</span>
             <div class="min-w-0 flex-grow-1">
-              <div :style="{ color: log.type === 'error' ? '#ef4444' : '#eab308' }" style="word-break: break-all; white-space: pre-wrap; font-size: 0.7rem;">{{ log.text }}</div>
-              <div v-if="log.location" class="mt-1" style="color: #6b7280; font-size: 0.6rem;">{{ log.location }}</div>
+              <div :style="{ color: log.type === 'error' ? '#ef4444' : '#eab308' }" style="word-break: break-all; white-space: pre-wrap; font-size: var(--fs-xs);">{{ log.text }}</div>
+              <div v-if="log.location" class="mt-1" style="color: #9ca3af; font-size: var(--fs-xs);">{{ log.location }}</div>
             </div>
           </div>
         </template>
 
-        <div v-if="parsedInfoContent.errors.length === 0" style="color: #9ca3af; font-size: 0.7rem;">Sin errores o advertencias nuevos.</div>
+        <div v-if="parsedInfoContent.errors.length === 0" style="color: #9ca3af; font-size: var(--fs-xs);">Sin errores o advertencias nuevos.</div>
       </template>
       <pre v-else class="mb-0" style="white-space: pre-wrap; word-break: break-word; overflow-wrap: break-word;">{{ msg.content }}</pre>
     </div>
     <div
       v-else
-      class="d-inline-block rounded-3 p-3 text-start"
+      class="msg-bubble msg-bubble-main d-inline-block rounded-3 p-3 text-start"
       :class="msg.role === 'user' ? 'user-bubble' : 'assistant-bubble'"
-      style="max-width: 80%;"
     >
       <div v-if="msg.thinking" class="mb-2">
         <button
@@ -119,8 +118,9 @@
       </div>
       <ChatFormatter v-if="!isRaw" :text="msg.content" /><pre v-else class="mb-0" style="white-space: pre-wrap; word-break: break-word; overflow-wrap: break-word;">{{ msg.content }}</pre>
     </div>
-    <div v-if="messageTime" class="small" :class="msg.role === 'user' || msg.role === 'command' ? 'text-end' : 'text-start'" style="color: #6b7280; font-size: 0.65rem; margin-top: 2px;">
-      {{ messageTime }}
+    <div v-if="messageTime || isCoarsePointer" class="small d-flex align-items-center gap-1" :class="msg.role === 'user' || msg.role === 'command' ? 'justify-content-end' : 'justify-content-start'" style="color: #9ca3af; font-size: var(--fs-xs); margin-top: 2px;">
+      <span v-if="messageTime">{{ messageTime }}</span>
+      <button v-if="isCoarsePointer" type="button" class="msg-menu-btn" aria-label="Acciones del mensaje" title="Acciones" @click.stop="onMenuButton">&#8942;</button>
     </div>
   </div>
 </template>
@@ -158,6 +158,7 @@ import { useSettingsStore } from '../../stores/settings.js'
 import { useChatStore } from '../../stores/chat.js'
 import { useComandosPersonalizadosStore } from '../../stores/comandosPersonalizados.js'
 import { watch, computed, ref } from 'vue'
+import { useViewport } from '../../composables/useViewport.js'
 
 let counter = 0
 
@@ -168,7 +169,22 @@ export default {
     rawMsgKeys: { type: Set, default: () => new Set() },
   },
   emits: ['control-confirm', 'contextmenu'],
-  setup(props) {
+  setup(props, { emit }) {
+    const { isCoarsePointer } = useViewport()
+    const rootEl = ref(null)
+
+    function onNativeContextMenu(e) {
+      // En táctil la pulsación larga queda para seleccionar texto; las acciones están en «⋮».
+      if (isCoarsePointer.value) return
+      e.preventDefault()
+      emit('contextmenu', e, props.msg)
+    }
+
+    function onMenuButton(e) {
+      const rect = e.currentTarget.getBoundingClientRect()
+      emit('contextmenu', { clientX: rect.right, clientY: rect.bottom, target: rootEl.value }, props.msg)
+    }
+
     const chat = useChatStore()
     const comandosStore = useComandosPersonalizadosStore()
 
@@ -262,7 +278,7 @@ export default {
       chat.saveSessionPref(sid, 'commitRunCommandId', id)
     }
 
-    return { sessionId, isCommitControl, proyectoId, projectCommands, runCommandEnabled, runCommandId, onRunCommandEnabled, onRunCommandId }
+    return { isCoarsePointer, rootEl, onNativeContextMenu, onMenuButton, sessionId, isCommitControl, proyectoId, projectCommands, runCommandEnabled, runCommandId, onRunCommandEnabled, onRunCommandId }
   },
   computed: {
     settings() {
@@ -329,23 +345,29 @@ export default {
   overflow-wrap: break-word;
   word-break: break-word;
 }
+.msg-menu-btn {
+  width: 44px;
+  height: 44px;
+  margin: -6px 0;
+  padding: 0;
+  background: none;
+  border: none;
+  color: #9ca3af;
+  font-size: 1.1rem;
+}
 .user-bubble {
-  background-color: #75AADB;
-  color: #fff;
-  border: 1px solid #75AADB;
+  background-color: var(--app-accent);
+  color: var(--app-on-accent);
+  border: 1px solid var(--app-accent);
+}
+/* Enlaces y código heredan el texto oscuro para no perder contraste sobre el celeste. */
+.user-bubble :deep(a),
+.user-bubble :deep(code) {
+  color: var(--app-on-accent);
 }
 .assistant-bubble {
   background-color: #1a2744;
   color: #e0e0e0;
   border: 1px solid #374151;
-}
-.btn-outline-argentina {
-  background-color: transparent;
-  color: #75AADB;
-  border: 1px solid #75AADB;
-}
-.btn-outline-argentina:hover {
-  background-color: #1a2a4e;
-  color: #75AADB;
 }
 </style>

@@ -70,7 +70,7 @@ export default {
   padding: 2px 8px;
   border-radius: 3px;
   background: rgba(117, 170, 219, 0.12);
-  font-size: 0.7rem;
+  font-size: var(--fs-xs);
   color: #75AADB;
   line-height: 1;
 }

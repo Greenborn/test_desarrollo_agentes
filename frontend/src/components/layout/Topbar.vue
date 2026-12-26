@@ -1,16 +1,34 @@
 <template>
-  <nav class="navbar navbar-dark px-2 gap-1" style="background: #1a2744; min-height: 48px;">
-    <a class="navbar-brand mb-0 h1 text-decoration-none flex-shrink-0" href="#" @click.prevent="openWorkspaceSwitcher">
+  <nav class="navbar navbar-dark px-2 gap-1 app-topbar" :class="{ 'app-topbar-mobile': isMobile }" style="background: #1a2744; min-height: 48px;">
+    <button
+      v-if="isMobile && user"
+      type="button"
+      class="btn btn-dark flex-shrink-0 topbar-touch"
+      aria-label="Conversaciones"
+      @click="ui.toggleSidebar()"
+    >💬</button>
+    <span v-if="isMobile" class="topbar-title text-truncate text-light" :title="mobileTitle">{{ mobileTitle }}</span>
+    <a v-if="!isMobile" class="navbar-brand mb-0 h1 text-decoration-none topbar-brand" href="#" :title="workspaceNames" @click.prevent="openWorkspaceSwitcher">
       <span v-for="(ws, i) in selectedWorkspaces" :key="ws.id" class="d-inline-flex align-items-center">
-        <span v-if="i > 0" class="mx-1 text-secondary" style="font-size: 0.6rem;">▸</span>
+        <span v-if="i > 0" class="mx-1 text-muted" style="font-size: var(--fs-xs);">▸</span>
         <span class="badge" :style="{ ...workspaceBadgeStyle(ws), fontSize: '0.7rem' }">{{ ws.name }}</span>
       </span>
       <span v-if="selectedWorkspaces.length === 0" class="text-muted small">Agent Orchestrator</span>
     </a>
-    <LayoutControls />
-    <RamIndicator v-if="user" />
-    <TicketInfoBar v-if="user" class="flex-grow-1" />
-    <div class="dropdown" v-if="user" ref="userMenuDropdown">
+    <LayoutControls v-if="!isMobile" />
+    <button
+      v-if="user"
+      type="button"
+      class="btn btn-sm btn-outline-secondary text-light flex-shrink-0"
+      :class="{ 'topbar-touch': isMobile }"
+      data-command-bar-toggle
+      title="Barra de comandos (Ctrl+K)"
+      aria-label="Comandos"
+      @click="openCommandBar"
+    >{{ isMobile ? '/_' : 'Comandos' }}</button>
+    <RamIndicator v-if="user && !isMobile" />
+    <TicketInfoBar v-if="user" :class="isMobile ? 'flex-shrink-0' : 'flex-grow-1 topbar-ticket'" />
+    <div class="dropdown flex-shrink-0" v-if="user && !isMobile" ref="userMenuDropdown">
       <button class="btn btn-dark dropdown-toggle" data-bs-toggle="dropdown" type="button">
         {{ user.username }}
       </button>
@@ -20,11 +38,24 @@
         <li><a class="dropdown-item" href="#" @click.prevent="logout">Cerrar sesión</a></li>
       </ul>
     </div>
+    <div class="dropdown flex-shrink-0" v-if="user && isMobile">
+      <button class="btn btn-dark topbar-touch" data-bs-toggle="dropdown" type="button" aria-label="Menú general">☰</button>
+      <ul class="dropdown-menu dropdown-menu-end dropdown-menu-dark topbar-menu">
+        <li><h6 class="dropdown-header text-truncate">{{ user.username }}</h6></li>
+        <li><button type="button" class="dropdown-item" @click="ui.toggleRightPanel()">Panel derecho</button></li>
+        <li><button type="button" class="dropdown-item" @click="ui.togglePanel()">Panel inferior</button></li>
+        <li><button type="button" class="dropdown-item text-truncate" @click="openWorkspaceSwitcher">Espacios de trabajo: {{ workspaceNames }}</button></li>
+        <li class="px-3 py-2"><RamIndicator /></li>
+        <li><hr class="dropdown-divider" /></li>
+        <li><button type="button" class="dropdown-item" @click="openSettings">Configuración</button></li>
+        <li><button type="button" class="dropdown-item" @click="logout">Cerrar sesión</button></li>
+      </ul>
+    </div>
   </nav>
 </template>
 
 <script>
-import { computed, onMounted, nextTick, ref } from 'vue'
+import { computed, onMounted, nextTick, ref, watch } from 'vue'
 import { Dropdown } from 'bootstrap'
 import { storeToRefs } from 'pinia'
 import { useAuthStore } from '../../stores/auth.js'
@@ -37,6 +68,8 @@ import { useCommandRegistry } from '../../composables/useCommandRegistry.js'
 import { parseCommandArgs, getUsedFlags } from '../../composables/parseCommandArgs.js'
 import { useChatStore } from '../../stores/chat.js'
 import { useWorkspaceStore } from '../../stores/workspace.js'
+import { useUiStore } from '../../stores/ui.js'
+import { useViewport } from '../../composables/useViewport.js'
 import { contrastTextColor } from '../../utils/color.js'
 import wsClient from '../../services/wsClient.js'
 import TicketInfoBar from '../chat/TicketInfoBar.vue'
@@ -56,16 +89,31 @@ export default {
     const ocStore = useOpencodeStore()
     const wsStore = useWorkspaceStore()
     const browserStore = useBrowserStore()
+    const ui = useUiStore()
     const { user } = storeToRefs(auth)
     const { workspaces } = storeToRefs(wsStore)
     const { register } = useCommandRegistry()
 
     const userMenuDropdown = ref(null)
+    const { isMobile } = useViewport()
+
+    // Título corto de la topbar móvil: número de ticket o, si no hay, título de la sesión.
+    const mobileTitle = computed(() => {
+      const session = chatStore.sessions.find(s => Number(s.id) === Number(chatStore.activeSessionId))
+      if (!session) return 'Sin conversación'
+      if (session.id_ticket_redmine) return `#${session.id_ticket_redmine}`
+      return session.title ? session.title : `Sesión #${session.id}`
+    })
 
     const selectedWorkspaces = computed(() => {
       if (!auth.user || !workspaces.value.length) return []
       const ids = auth.getWorkspaceIds()
       return workspaces.value.filter(w => ids.includes(w.id))
+    })
+
+    const workspaceNames = computed(() => {
+      if (!selectedWorkspaces.value.length) return 'Ninguno'
+      return selectedWorkspaces.value.map(w => w.name).join(' ▸ ')
     })
 
     function workspaceBadgeStyle(ws) {
@@ -559,6 +607,10 @@ export default {
       },
     })
 
+    function openCommandBar() {
+      ui.commandBarVisible = true
+    }
+
     function openSettings() {
       mostrar_modal(SettingsView, 'Configuración', {}, { size: 'full' })
     }
@@ -571,6 +623,8 @@ export default {
 
     function initDropdown() {
       nextTick(() => {
+        // En móvil no existe el menú de usuario: lo cubre el menú general (data-api de Bootstrap).
+        if (isMobile.value) return
         const el = userMenuDropdown.value
         if (!el) {
           console.error('Topbar: dropdown container no encontrado')
@@ -594,14 +648,16 @@ export default {
       cmdStore.loadLastDirectory()
       wsStore.loadWorkspaces()
       initDropdown()
+      ui.loadLayoutPrefs()
     })
+    watch(isMobile, initDropdown)
 
     function logout() {
       auth.logout()
       router.push('/')
     }
 
-    return { user, logout, openSettings, openWorkspaceSwitcher, selectedWorkspaces, workspaceBadgeStyle, userMenuDropdown }
+    return { user, ui, isMobile, mobileTitle, workspaceNames, logout, openCommandBar, openSettings, openWorkspaceSwitcher, selectedWorkspaces, workspaceBadgeStyle, userMenuDropdown }
   },
 }
 </script>

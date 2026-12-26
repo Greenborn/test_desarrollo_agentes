@@ -1,5 +1,5 @@
 <template>
-  <div class="git-auth-modal" style="min-width: 400px;">
+  <div class="git-auth-modal" style="min-width: min(400px, 100%);">
     <div class="mb-3">
       <p class="text-warning mb-2">⚠ El push requiere autenticación en GitHub.</p>
       <p class="text-muted small mb-3">Ingresá tu usuario y token de acceso personal (classic) de GitHub. El token necesita permisos de <code>repo</code>.</p>

@@ -237,6 +237,28 @@ Flujo:
 
 Los tamaños (`panelHeight`, `rightPanelWidth`, anchos del sidebar) siguen siendo globales del usuario, no por sesión.
 
+### Adaptación al viewport
+
+- `frontend/src/assets/styles/app.css` reúne los estilos globales propios (utilidades, `.app-viewport` con `100dvh` y áreas seguras, scroll y tema oscuro de modales, pestañas desplazables).
+- `useViewport()` expone `isMobile` (`max-width: 767.98px`, o `max-height: 500px` con puntero táctil), `isTablet`, `isCoarsePointer` y el tamaño de la ventana.
+- En móvil, `ui.mobilePanel` (`null`, `'chats'`, `'right'`, `'bottom'`) permite un panel abierto por vez y vive solo en memoria: no modifica ni guarda el layout de desktop.
+- Las vistas usan el estado y los tamaños efectivos del store (`sidebarHidden`, `rightPanelHidden`, `panelHidden`, `centralPanelHidden`, `effectiveSidebarWidth`, `effectiveRightPanelWidth`, `effectivePanelHeight`). Ningún tamaño efectivo sobrescribe el valor guardado. Desde 992 px se reservan 480 px para el área central, el sidebar de chats queda entre 180 y 420 px y el panel derecho entre 260 px y el espacio restante (se reduce primero el derecho); por debajo de 992 px cada lateral se limita al 50 % del ancho (90 % entre ambos). El panel inferior va de 120 px al 60 % del área bajo la topbar; sin preferencia guardada mide el 28 % del viewport (entre 160 y 320 px).
+- En móvil, los chats se abren como cajón lateral, el panel derecho a pantalla completa bajo la topbar y el panel inferior como hoja (`DevInstancePanel` solo se monta abierta). La topbar es una sola fila de 56 px con chats, título corto, comandos, acciones del ticket y menú general.
+- Las acciones del ticket (`TicketInfoBar.vue`) se definen en una lista única: desde 1600 px son botones, entre 992 y 1599 px (y en tablet) quedan cinco destacadas más el menú «Más», y en móvil todas van al menú.
+- `useTabBarScroll()` hace desplazables las barras de pestañas y mantiene visible la activa.
+- La barra de comandos se abre con el botón «Comandos» de la topbar, `Ctrl+K` / `Cmd+K` (salvo dentro de una terminal) o llevando el mouse al borde superior (no con puntero táctil).
+- Con puntero táctil, las acciones de cada conversación y de cada mensaje se abren con un botón «⋮»; la pulsación larga sobre un mensaje queda para seleccionar texto y el menú «Copiar referencia» del clic derecho global no se intercepta.
+- En móvil o táctil, la barra de comandos sugiere comandos al escribir `/`, muestra solo la última carpeta y agrega botones de historial y ejecutar. En el compositor de DeepSeek, `Enter` inserta un salto de línea con puntero táctil; en móvil es una hoja al pie que sigue a `visualViewport`.
+- Con puntero táctil los campos usan 16 px (evita el zoom de iOS). En móvil los modales ocupan toda la pantalla, salvo alertas y confirmaciones.
+- Los separadores usan `useDragResize({ onStart, onMove, onEnd, cursor })` (Pointer Events: mouse, dedo y lápiz) con la clase `drag-handle`; con puntero táctil su área activa es de 24 px.
+- La barra de sesiones es la última fila del dashboard (`Teleport` a `#session-nav-slot`) y el botón de chat DeepSeek se posiciona dentro del área del chat.
+- Los colores `--app-*`, la escala `--fs-*` (mínimo 11 px) y los botones `.btn-argentina` / `.btn-outline-argentina` se definen solo en `app.css`.
+- Con puntero táctil los controles miden al menos 44 px (el alto de fila virtualizada de `FileTreePanel` acompaña). En móvil las tablas de `TableEditor` se muestran como tarjetas (`mobileListView`).
+- Móvil: las terminales usan `50dvh` con barra de teclas (`Esc`, `Tab`, `Ctrl+C`, flechas) y en pantalla completa siguen a `visualViewport`. Archivos y Capturas muestran lista o vista previa (botón «← Volver»); Skills, el editor de archivos, «Mejorar descripción» alternan una sección por vez sin desmontarlas; el detalle de captura apila imagen y notas; Configuración agrupa las acciones del espacio de trabajo en un menú.
+- Teléfono en horizontal (`max-height: 500px` táctil): topbar de 44 px y panel inferior a todo el alto bajo ella.
+- Tablet (768 a 991.98 px): `SidebarChat` en línea con máximo de 240 px y `SidebarRight` como capa de `min(420px, 60vw)` con fondo oscurecido (`ui.rightPanelOverlay`). Su apertura vive en `ui.mobilePanel` y no se guarda.
+- Las tablas Markdown del chat tienen scroll horizontal propio (`.md-table-wrap`).
+
 ### Vistas
 
 1. **Login** (`/`) — formulario usuario/contraseña, redirige a dashboard si hay sesión

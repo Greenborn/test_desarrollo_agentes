@@ -12,7 +12,7 @@
         style="background: #0d1b2a; border: 1px solid #374151; color: #e0e0e0; font-family: monospace;"
         placeholder="/ruta/al/proyecto"
       />
-      <div class="mt-1" style="color: #6b7280; font-size: 0.75rem;">
+      <div class="mt-1" style="color: #9ca3af; font-size: 0.75rem;">
         El <code>deploy.json</code> se creará en este directorio.
       </div>
     </div>
@@ -68,7 +68,7 @@
           style="max-width: 370px; background: #0d1b2a; border: 1px solid #eab308; color: #eab308; font-family: monospace; font-size: 0.8rem;"
           placeholder="Ej: npm run dev:custom"
         />
-        <span style="color: #6b7280; font-size: 0.7rem;">(vacío = usa el comando por defecto según tipo)</span>
+        <span style="color: #9ca3af; font-size: 0.7rem;">(vacío = usa el comando por defecto según tipo)</span>
       </div>
     </div>
 
@@ -86,8 +86,7 @@
 
     <div class="d-flex gap-2">
       <button
-        class="btn btn-sm"
-        style="background: #75AADB; border: none; color: #fff;"
+        class="btn btn-sm btn-argentina"
         @click="confirm()"
       >
         ✓ Confirmar

@@ -23,34 +23,47 @@
       <span class="text-muted" style="font-size: 0.7rem;">Consultar scripts bash</span>
     </div>
 
-    <template v-if="comandos.length > 0 || loadingComandos">
-      <div v-if="loadingComandos" class="d-flex flex-column align-items-center justify-content-center text-secondary small py-2">
-        <span>Cargando comandos personalizados…</span>
+    <div v-if="comandos.length > 0 || loadingComandos" class="comandos-section mb-2">
+      <button type="button" class="section-toggle d-flex align-items-center gap-2 w-100 px-1" :aria-expanded="openSections.comandos" @click="openSections.comandos = !openSections.comandos">
+        <span aria-hidden="true">{{ openSections.comandos ? '▾' : '▸' }}</span>
+        <span>Comandos personalizados</span>
+        <span class="badge bg-secondary">{{ comandos.length }}</span>
+      </button>
+      <div v-show="openSections.comandos">
+        <div v-if="loadingComandos" class="d-flex align-items-center justify-content-center text-secondary small py-2">
+          <span>Cargando comandos personalizados…</span>
+        </div>
+        <TableEditor v-else id="comandos" :data="commandsData" :config="commandsConfig" />
       </div>
-      <TableEditor v-else id="comandos" :data="commandsData" :config="commandsConfig" />
-    </template>
+    </div>
 
-    <template v-if="scriptsRows.length > 0 || loadingPackageScripts">
-      <div class="section-divider d-flex align-items-center gap-2 my-2 px-1">
-        <span class="text-muted flex-shrink-0" style="font-size: 0.6rem; text-transform: uppercase; letter-spacing: 0.5px;">Scripts package.json</span>
-        <div class="flex-grow-1" style="height: 1px; background: #374151;"></div>
+    <div v-if="scriptsRows.length > 0 || loadingPackageScripts" class="comandos-section mb-2">
+      <button type="button" class="section-toggle d-flex align-items-center gap-2 w-100 px-1" :aria-expanded="openSections.scripts" @click="openSections.scripts = !openSections.scripts">
+        <span aria-hidden="true">{{ openSections.scripts ? '▾' : '▸' }}</span>
+        <span>Scripts package.json</span>
+        <span class="badge bg-secondary">{{ scriptsRows.length }}</span>
+      </button>
+      <div v-show="openSections.scripts">
+        <div v-if="loadingPackageScripts" class="d-flex align-items-center justify-content-center text-secondary small py-2">
+          <span>Cargando scripts…</span>
+        </div>
+        <TableEditor v-else id="scripts" :data="scriptsData" :config="scriptsConfig" />
       </div>
-      <div v-if="loadingPackageScripts" class="d-flex align-items-center justify-content-center text-secondary small py-2">
-        <span>Cargando scripts…</span>
-      </div>
-      <TableEditor v-else id="scripts" :data="scriptsData" :config="scriptsConfig" />
-    </template>
+    </div>
 
-    <template v-if="bashRows.length > 0 || loadingBashScripts">
-      <div class="section-divider d-flex align-items-center gap-2 my-2 px-1">
-        <span class="text-muted flex-shrink-0" style="font-size: 0.6rem; text-transform: uppercase; letter-spacing: 0.5px;">Scripts bash</span>
-        <div class="flex-grow-1" style="height: 1px; background: #374151;"></div>
+    <div v-if="bashRows.length > 0 || loadingBashScripts" class="comandos-section mb-2">
+      <button type="button" class="section-toggle d-flex align-items-center gap-2 w-100 px-1" :aria-expanded="openSections.bash" @click="openSections.bash = !openSections.bash">
+        <span aria-hidden="true">{{ openSections.bash ? '▾' : '▸' }}</span>
+        <span>Scripts bash</span>
+        <span class="badge bg-secondary">{{ bashRows.length }}</span>
+      </button>
+      <div v-show="openSections.bash">
+        <div v-if="loadingBashScripts" class="d-flex align-items-center justify-content-center text-secondary small py-2">
+          <span>Cargando scripts bash…</span>
+        </div>
+        <TableEditor v-else id="bash-scripts" :data="bashData" :config="bashConfig" />
       </div>
-      <div v-if="loadingBashScripts" class="d-flex align-items-center justify-content-center text-secondary small py-2">
-        <span>Cargando scripts bash…</span>
-      </div>
-      <TableEditor v-else id="bash-scripts" :data="bashData" :config="bashConfig" />
-    </template>
+    </div>
 
     <div v-if="comandos.length === 0 && scriptsRows.length === 0 && bashRows.length === 0 && !loadingComandos && !loadingPackageScripts && !loadingBashScripts" class="d-flex flex-column align-items-center justify-content-center text-secondary small px-3 text-center py-3">
       <span>No hay comandos disponibles para este proyecto</span>
@@ -59,7 +72,7 @@
 </template>
 
 <script>
-import { watch, ref, computed } from 'vue'
+import { watch, ref, reactive, computed } from 'vue'
 import { storeToRefs } from 'pinia'
 import { useChatStore } from '../../../stores/chat.js'
 import { useComandosPersonalizadosStore } from '../../../stores/comandosPersonalizados.js'
@@ -97,6 +110,7 @@ export default {
       return !!comandosStore.loadingByProject[pid]
     })
 
+    const openSections = reactive({ comandos: true, scripts: true, bash: true })
     const executingCommands = ref(new Map())
     const packageScripts = ref([])
     const loadingPackageScripts = ref(false)
@@ -614,14 +628,16 @@ export default {
       showPaginator: false,
       selectionMode: 'single',
       rowActionsMode: 'toolbar',
+      mobileListView: true,
+      cardActions: true,
       preferencesStore: createPiniaPrefsAdapter(),
       buttons: {
         rowActions: [
           new BtnConfig({ key: 'ejecutar', severity: 'btn-outline-success', label: 'Ejecutar', onClick: (row) => ejecutarComando(row) }),
           new BtnConfig({ key: 'detener', severity: 'btn-outline-warning', label: 'Detener', onClick: (row) => detenerComando(row) }),
-          new BtnConfig({ key: 'edit', severity: 'btn-outline-info', label: 'Editar', onClick: (row) => editarComando(row) }),
-          new BtnConfig({ key: 'copy', severity: 'btn-outline-secondary', label: 'Copiar', onClick: (row) => copiarComando(row) }),
-          new BtnConfig({ key: 'delete', severity: 'btn-outline-danger', label: 'Eliminar', onClick: (row) => eliminarComando(row) }),
+          new BtnConfig({ key: 'edit', severity: 'btn-outline-info', icon: 'pencil', class: 'cmd-icon', label: 'Editar', onClick: (row) => editarComando(row) }),
+          new BtnConfig({ key: 'copy', severity: 'btn-outline-secondary', class: 'cmd-icon cmd-icon-copy', label: 'Copiar', onClick: (row) => copiarComando(row) }),
+          new BtnConfig({ key: 'delete', severity: 'btn-outline-danger', icon: 'trash', class: 'cmd-icon', label: 'Eliminar', onClick: (row) => eliminarComando(row) }),
         ],
       },
     }))
@@ -657,6 +673,8 @@ export default {
       showPaginator: false,
       selectionMode: 'single',
       rowActionsMode: 'toolbar',
+      mobileListView: true,
+      cardActions: true,
       preferencesStore: createPiniaPrefsAdapter(),
       buttons: {
         rowActions: [
@@ -689,12 +707,14 @@ export default {
       showPaginator: false,
       selectionMode: 'single',
       rowActionsMode: 'toolbar',
+      mobileListView: true,
+      cardActions: true,
       preferencesStore: createPiniaPrefsAdapter(),
       buttons: {
         rowActions: [
           new BtnConfig({ key: 'ejecutar', severity: 'btn-outline-success', label: 'Ejecutar', onClick: (row) => ejecutarBashScript(row._scriptPath) }),
           new BtnConfig({ key: 'detener', severity: 'btn-outline-warning', label: 'Detener', onClick: (row) => detenerBashScript(row._scriptPath) }),
-          new BtnConfig({ key: 'edit', severity: 'btn-outline-info', label: 'Editar', onClick: (row) => editarBashScript(row._scriptPath) }),
+          new BtnConfig({ key: 'edit', severity: 'btn-outline-info', icon: 'pencil', class: 'cmd-icon', label: 'Editar', onClick: (row) => editarBashScript(row._scriptPath) }),
         ],
       },
     }))
@@ -716,6 +736,7 @@ export default {
     }, { immediate: true })
 
     return {
+      openSections,
       activeSession,
       proyectoId,
       comandos,
@@ -744,10 +765,49 @@ export default {
 <style scoped>
 .comandos-list {
   background: #16213e;
+  min-height: 0;
 }
 
+/* Las tablas crecen con su contenido: el único scroll vertical es el de la pestaña. */
 .comandos-list :deep(.te-wrapper) {
   height: auto;
   grid-template-rows: auto auto auto;
+}
+.comandos-list :deep(.te-toolbar) {
+  padding: 4px 6px;
+}
+.comandos-section {
+  min-width: 0;
+}
+.section-toggle {
+  background: none;
+  border: none;
+  border-bottom: 1px solid #374151;
+  color: #9ca3af;
+  font-size: var(--fs-xs);
+  min-height: 32px;
+  text-align: left;
+}
+/* Acciones secundarias solo con ícono; el texto queda como nombre accesible y en el title. */
+.comandos-list :deep(.te-btn.cmd-icon) {
+  font-size: 0;
+  gap: 0;
+  padding: .35rem .5rem;
+  min-height: 28px;
+}
+.comandos-list :deep(.cmd-icon .te-btn-icon svg) {
+  width: 14px;
+  height: 14px;
+}
+.comandos-list :deep(.cmd-icon-copy)::before {
+  content: '⧉';
+  font-size: 14px;
+  line-height: 1;
+}
+@media (pointer: coarse) {
+  .section-toggle,
+  .comandos-list :deep(.te-btn.cmd-icon) {
+    min-height: 44px;
+  }
 }
 </style>

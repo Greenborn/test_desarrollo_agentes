@@ -18,6 +18,7 @@
         :data="tableData"
         :config="{
           selectionMode: 'single',
+          mobileListView: true,
           hideRefresh: true,
           hideCsvExport: true,
           showPaginator: false,

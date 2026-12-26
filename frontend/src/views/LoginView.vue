@@ -1,5 +1,5 @@
 <template>
-  <div class="d-flex align-items-center justify-content-center vh-100 bg-dark">
+  <div class="d-flex align-items-center justify-content-center app-viewport bg-dark">
     <div class="card shadow bg-dark text-light" style="width: 360px; border: 1px solid #75AADB;">
       <div class="card-body p-4">
         <h4 class="card-title text-center mb-4 text-light">Agent Orchestrator</h4>
@@ -51,13 +51,4 @@ export default {
 </script>
 
 <style>
-.btn-argentina {
-  background-color: #75AADB;
-  color: #fff;
-  border: 1px solid #75AADB;
-}
-.btn-argentina:hover {
-  background-color: #5a8fc0;
-  color: #fff;
-}
 </style>

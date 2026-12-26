@@ -78,6 +78,7 @@ export default {
     const tableConfig = computed(() => ({
       hideToolbarEnd: true,
       selectionMode: 'single',
+      mobileListView: true,
       striped: true,
       preferencesStore: createPiniaPrefsAdapter(),
       valueFormatters: {

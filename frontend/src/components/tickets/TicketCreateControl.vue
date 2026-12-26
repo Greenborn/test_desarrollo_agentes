@@ -96,7 +96,7 @@
       ></textarea>
     </div>
 
-    <div class="d-flex gap-2 mt-3">
+    <div class="d-flex gap-2 mt-3 form-actions">
       <button class="btn btn-sm btn-argentina" @click="save" :disabled="saving || !!workspaceError">
         {{ saving ? 'Creando...' : 'Crear Ticket' }}
       </button>
@@ -459,28 +459,6 @@ export default {
   color: #f87171;
   font-size: 0.75rem;
   margin-top: 2px;
-}
-
-.btn-argentina {
-  background-color: #75AADB;
-  color: #fff;
-  border: 1px solid #75AADB;
-}
-.btn-argentina:hover {
-  background-color: #5a8fc0;
-  color: #fff;
-}
-.btn-argentina:disabled {
-  opacity: 0.6;
-}
-.btn-outline-argentina {
-  background-color: transparent;
-  color: #75AADB;
-  border: 1px solid #75AADB;
-}
-.btn-outline-argentina:hover {
-  background-color: #1a2744;
-  color: #75AADB;
 }
 
 .form-check-input {

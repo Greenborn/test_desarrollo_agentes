@@ -152,7 +152,7 @@ export default {
 }
 .btn-restart {
   background: transparent;
-  color: #6b7280;
+  color: #9ca3af;
   border: 1px solid #374151;
   font-size: 0.8rem;
   line-height: 1;
@@ -169,7 +169,7 @@ export default {
 }
 .btn-restart-all {
   background: transparent;
-  color: #6b7280;
+  color: #9ca3af;
   border: 1px solid #374151;
   font-size: 0.65rem;
   line-height: 1;

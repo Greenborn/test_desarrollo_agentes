@@ -138,17 +138,6 @@ export default {
   box-shadow: 0 0 0 0.15rem rgba(117, 170, 219, 0.25);
 }
 .form-control::placeholder {
-  color: #6b7280;
-}
-.btn-argentina {
-  background: #75AADB;
-  border-color: #75AADB;
-  color: #0f172a;
-  font-weight: 600;
-}
-.btn-argentina:hover:not(:disabled) {
-  background: #5a8fc0;
-  border-color: #5a8fc0;
-  color: #0f172a;
+  color: #9ca3af;
 }
 </style>

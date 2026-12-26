@@ -30,7 +30,7 @@
       @update:enabled="onRunCommandEnabled"
       @update:command-id="onRunCommandId"
     />
-    <button class="btn btn-sm btn-success align-self-end" :disabled="!selectedModel" @click="confirm">
+    <button class="btn btn-sm btn-success align-self-end form-submit" :disabled="!selectedModel" @click="confirm">
       Generar Commit
     </button>
   </div>

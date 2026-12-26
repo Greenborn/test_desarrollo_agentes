@@ -180,7 +180,7 @@ export default {
 }
 .terminal-info {
   line-height: 1.3;
-  color: #6b7280;
+  color: #9ca3af;
 }
 .slot-badge {
   font-size: 0.6rem;

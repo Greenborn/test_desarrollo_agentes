@@ -21,7 +21,7 @@
       <option value="" disabled>Selecciona comando del proyecto...</option>
       <option v-for="c in commands" :key="c.id" :value="c.id">{{ c.label }}</option>
     </select>
-    <div v-if="commands.length === 0" class="small" style="color: #6b7280; font-size: 0.7rem;">
+    <div v-if="commands.length === 0" class="small" style="color: #9ca3af; font-size: 0.7rem;">
       No hay comandos personalizados para este proyecto.
     </div>
   </div>
@@ -58,6 +58,3 @@ export default {
   },
 }
 </script>
-
-<style scoped>
-</style>

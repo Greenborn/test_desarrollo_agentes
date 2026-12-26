@@ -1,7 +1,7 @@
 <template>
-  <div class="captura-detail d-flex" style="height: 100%; width: 100%;">
+  <div class="captura-detail d-flex" :class="{ 'flex-column': isMobile }" style="height: 100%; width: 100%;">
     <!-- Left column -->
-    <div class="left-col d-flex flex-column" :style="{ width: leftWidth + 'px', minWidth: '300px' }">
+    <div class="left-col d-flex flex-column" :style="isMobile ? null : { width: leftWidth + 'px', minWidth: '300px' }">
       <ul class="nav nav-tabs border-secondary mb-2">
         <li class="nav-item">
           <button class="nav-link" :class="{ active: activeTab === 'captura' }" @click="activeTab = 'captura'" style="font-size: 0.8rem; color: #cbd5e1; background: none; border: none; padding: 4px 12px; border-bottom: 2px solid transparent;">
@@ -25,7 +25,7 @@
         </div>
 
         <div class="image-wrapper">
-          <img ref="imageRef" :src="`/api/archivos/${captura.id}/download`" class="img-fluid rounded" style="max-width: 100%; max-height: 60vh; display: block;" @load="onImageLoad" />
+          <img ref="imageRef" :src="`/api/archivos/${captura.id}/download`" class="img-fluid rounded" style="max-width: 100%; display: block;" @load="onImageLoad" />
           <div v-if="showOverlay && detectedInputs" class="overlay-layer">
             <div v-for="(ctrl, i) in detectedInputs.controls" :key="i"
                  class="input-rect"
@@ -65,7 +65,7 @@
         <div v-else class="metadata-list">
           <div v-for="m in filteredMetadata" :key="m.id" class="metadata-item mb-2 p-2 rounded">
             <div class="d-flex align-items-center gap-2 mb-1" role="button" @click="toggleCollapsed(m.id)" style="cursor: pointer;">
-              <span class="collapse-toggle small" style="width: 14px; text-align: center; color: #6b7280; font-size: 0.65rem;">{{ collapsedItems[m.id] ? '▶' : '▼' }}</span>
+              <span class="collapse-toggle small" style="width: 14px; text-align: center; color: #9ca3af; font-size: 0.65rem;">{{ collapsedItems[m.id] ? '▶' : '▼' }}</span>
               <span class="metadata-key small fw-semibold">{{ m.key }}</span>
               <span class="text-muted" style="font-size: 0.6rem;">{{ formatDate(m.created_at) }}</span>
               <button class="btn btn-sm btn-outline-danger ms-auto py-0 px-2" style="font-size: 0.6rem;" @click.stop="eliminarMetadata(m)">✕</button>
@@ -79,10 +79,10 @@
     </div>
 
     <!-- Splitter -->
-    <div class="splitter" @mousedown="onSplitterStart"></div>
+    <div v-if="!isMobile" class="splitter drag-handle drag-handle-col" @pointerdown="onSplitterStart"></div>
 
     <!-- Right column — Quick notes -->
-    <div class="right-col d-flex flex-column" :style="{ width: rightWidth + 'px', minWidth: '250px' }">
+    <div class="right-col d-flex flex-column" :style="isMobile ? null : { width: rightWidth + 'px', minWidth: '250px' }">
       <div class="right-header d-flex align-items-center justify-content-between px-2 py-1">
         <span class="small fw-semibold text-light">Notas rápidas</span>
         <span class="text-secondary" style="font-size: 0.7rem;">{{ notes.length }}</span>
@@ -127,7 +127,7 @@
                     @click="assignControl(ni, ci)">
                   {{ ci + 1 }}. {{ ctrl.tag }}{{ ctrl.type ? `[${ctrl.type}]` : '' }} — {{ ctrl.label || ctrl.name || ctrl.id || ctrl.placeholder || 'sin label' }}
                 </li>
-                <li v-if="!detectedInputs || detectedInputs.controls.length === 0" class="dropdown-item disabled" style="color: #6b7280; padding: 2px 8px;">
+                <li v-if="!detectedInputs || detectedInputs.controls.length === 0" class="dropdown-item disabled" style="color: #9ca3af; padding: 2px 8px;">
                   Sin controles detectados
                 </li>
               </ul>
@@ -153,6 +153,8 @@
 <script>
 import { ref, computed, onMounted } from 'vue'
 import { settingSet, settingGet } from '../../services/settingService.js'
+import { useDragResize } from '../../composables/useDragResize.js'
+import { useViewport } from '../../composables/useViewport.js'
 
 function generateId() {
   return Date.now().toString(36) + Math.random().toString(36).slice(2, 8)
@@ -164,6 +166,7 @@ export default {
   },
   setup(props) {
     const captura = props.parametros.captura
+    const { isMobile, isCoarsePointer } = useViewport()
     const activeTab = ref('captura')
     const metadata = ref([])
     const loadingMetadata = ref(false)
@@ -234,7 +237,8 @@ export default {
     }
 
     function onRectHover(index) {
-      if (selectionMode) return
+      // En táctil el toque emula mouseenter: ahí los datos se alternan en onRectClick.
+      if (selectionMode.value || isCoarsePointer.value) return
       hoveredControlIndex.value = index
     }
 
@@ -245,6 +249,8 @@ export default {
     function onRectClick(index) {
       if (selectionMode.value && pendingNoteIndex.value != null) {
         assignControl(pendingNoteIndex.value, index)
+      } else if (isCoarsePointer.value) {
+        hoveredControlIndex.value = hoveredControlIndex.value === index ? null : index
       }
     }
 
@@ -415,27 +421,24 @@ export default {
       }
     }
 
-    function onSplitterStart(e) {
-      const startX = e.clientX
-      const startL = leftWidth.value
-      const totalW = window.innerWidth
-
-      function onMouseMove(e) {
+    let startX, startL, totalW
+    const onSplitterStart = useDragResize({
+      cursor: 'col-resize',
+      onStart(e) {
+        startX = e.clientX
+        startL = leftWidth.value
+        totalW = window.innerWidth
+      },
+      onMove(e) {
         const delta = e.clientX - startX
         const newL = Math.max(SPLITTER_MIN_L, Math.min(totalW - SPLITTER_MIN_R, startL + delta))
         leftWidth.value = newL
         rightWidth.value = totalW - newL
-      }
-
-      function onMouseUp() {
-        document.removeEventListener('mousemove', onMouseMove)
-        document.removeEventListener('mouseup', onMouseUp)
+      },
+      onEnd() {
         saveLayoutPrefs()
-      }
-
-      document.addEventListener('mousemove', onMouseMove)
-      document.addEventListener('mouseup', onMouseUp)
-    }
+      },
+    })
 
     onMounted(async () => {
       await loadLayoutPrefs()
@@ -443,6 +446,7 @@ export default {
     })
 
     return {
+      isMobile,
       activeTab,
       metadata,
       loadingMetadata,
@@ -510,6 +514,8 @@ export default {
 
 /* Splitter */
 .splitter {
+  position: relative;
+  z-index: 5;
   width: 6px;
   cursor: col-resize;
   background: #1e2a4a;
@@ -560,7 +566,7 @@ export default {
 }
 .note-badge-general {
   display: inline-block;
-  color: #6b7280;
+  color: #9ca3af;
   font-style: italic;
   font-size: 0.65rem;
 }
@@ -692,6 +698,51 @@ export default {
 .tooltip-label {
   color: #94a3b8;
   margin-right: 4px;
+}
+
+.image-wrapper > img {
+  max-height: 60vh;
+}
+
+/* En táctil los datos del control se muestran al pie, sin salirse del ancho. */
+@media (pointer: coarse) {
+  .input-tooltip {
+    position: fixed;
+    top: auto;
+    right: 8px;
+    bottom: 8px;
+    left: 8px;
+    max-height: 40vh;
+    overflow: hidden;
+    transform: none;
+    white-space: normal;
+    word-break: break-word;
+    z-index: 1100;
+  }
+}
+
+/* Móvil: columnas apiladas, imagen arriba y notas debajo. */
+@media (max-width: 767.98px), (max-height: 500px) and (pointer: coarse) {
+  .captura-detail {
+    overflow-x: hidden;
+    overflow-y: auto;
+  }
+  .left-col,
+  .right-col {
+    flex-shrink: 0;
+    overflow: visible;
+  }
+  .right-col {
+    border-left: none;
+    border-top: 1px solid #374151;
+  }
+  .captura-preview-tab {
+    overflow: visible !important;
+  }
+  .image-wrapper > img {
+    max-height: 45vh;
+    max-height: 45dvh;
+  }
 }
 
 .form-check-input:checked {

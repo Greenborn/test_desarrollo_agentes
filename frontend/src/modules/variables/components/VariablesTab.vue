@@ -29,7 +29,8 @@ import { useProjectVariablesStore } from '../../../stores/projectVariables.js'
 import { useModal } from '@greenborn/vue-greenborn-modal-manager'
 import VariableDetailModal from '../../../components/modals/VariableDetailModal.vue'
 import CreateVariableModal from '../../../components/modals/CreateVariableModal.vue'
-import { TableEditor } from '@greenborn/vue-table-editor'
+import { TableEditor, BtnConfig } from '@greenborn/vue-table-editor'
+import { useViewport } from '../../../composables/useViewport.js'
 import { createPiniaPrefsAdapter } from '../../../components/TableEditor/preferenciasAdapter.js'
 
 export default {
@@ -62,8 +63,11 @@ export default {
       })),
     }))
 
+    const { isMobile, isCoarsePointer } = useViewport()
+
     const tableConfig = computed(() => ({
       selectionMode: 'single',
+      mobileListView: true,
       hideToolbar: true,
       hideRefresh: true,
       hideCsvExport: true,
@@ -72,6 +76,12 @@ export default {
       scrollHeight: '100%',
       pageSize: 200,
       preferencesStore: createPiniaPrefsAdapter(),
+      // En móvil y táctil no hay doble clic: el detalle se abre con un botón por fila.
+      buttons: {
+        rowActions: isMobile.value || isCoarsePointer.value
+          ? [new BtnConfig({ key: 'ver', severity: 'btn-outline-info', label: 'Ver', onClick: (row) => onRowDblClick(row) })]
+          : [],
+      },
       valueFormatters: {
         type(row) {
           return row.type === 'memory'

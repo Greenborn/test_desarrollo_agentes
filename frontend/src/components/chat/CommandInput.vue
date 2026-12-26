@@ -1,8 +1,8 @@
 <template>
-  <div ref="rootEl" class="position-relative flex-grow-1 mx-3">
-    <div class="input-group input-group-sm">
-      <span class="input-group-text bg-dark text-success border-secondary font-monospace" :title="currentDir || '/'">
-        {{ (currentDir || '/') }} $
+  <div ref="rootEl" class="position-relative flex-grow-1" :class="touchMode ? 'command-touch d-flex flex-wrap gap-1' : 'mx-3'">
+    <div class="input-group input-group-sm command-group">
+      <span class="input-group-text bg-dark text-success border-secondary font-monospace command-dir" :title="currentDir || '/'">
+        <span class="command-dir-text">{{ promptDir }}</span>&nbsp;$
       </span>
       <input
         ref="inputEl"
@@ -10,6 +10,10 @@
         type="text"
         class="form-control form-control-sm bg-dark text-light border-secondary font-monospace"
         placeholder="Escribe /help para ayuda"
+        autocapitalize="off"
+        autocorrect="off"
+        spellcheck="false"
+        enterkeyhint="go"
         @keydown.enter="handleEnter"
         @keydown.tab.prevent="handleTab"
         @keydown.up.prevent="handleUp"
@@ -17,6 +21,11 @@
         @keydown.escape="hideAutocomplete"
         @input="onInput"
       />
+    </div>
+    <div v-if="touchMode" class="d-flex gap-1 ms-auto">
+      <button type="button" class="btn btn-outline-secondary command-btn" aria-label="Comando anterior" title="Comando anterior" @mousedown.prevent @click="onHistoryButton(-1)">&uarr;</button>
+      <button type="button" class="btn btn-outline-secondary command-btn" aria-label="Comando siguiente" title="Comando siguiente" @mousedown.prevent @click="onHistoryButton(1)">&darr;</button>
+      <button type="button" class="btn btn-outline-success command-btn" aria-label="Ejecutar comando" title="Ejecutar" @mousedown.prevent @click="submit">&#9654;</button>
     </div>
     <div
       ref="autocompleteList"
@@ -27,9 +36,11 @@
       <button
         v-for="(opt, i) in autocompleteOptions"
         :key="i"
-        class="d-block w-100 text-start px-2 py-1 btn btn-sm text-light font-monospace"
+        type="button"
+        class="d-block w-100 text-start px-2 py-1 btn btn-sm text-light font-monospace autocomplete-option"
         :class="{ 'bg-primary': i === arrowIndex }"
-        @mousedown.prevent="pickAutocomplete(opt)"
+        @mousedown.prevent
+        @click="pickAutocomplete(opt)"
         @mouseenter="arrowIndex = i"
       >
         {{ opt.display || opt }}
@@ -47,6 +58,7 @@ import { splitArgs } from '../../composables/parseCommandArgs.js'
 import { useChatStore } from '../../stores/chat.js'
 import { useProjectStore } from '../../stores/project.js'
 import { useGitStore } from '../../stores/git.js'
+import { useViewport } from '../../composables/useViewport.js'
 
 export default {
   setup() {
@@ -62,6 +74,16 @@ export default {
     const autocompleteList = ref(null)
     const rootEl = ref(null)
     const historyIdx = ref(-1)
+    const { isMobile, isCoarsePointer } = useViewport()
+    const touchMode = computed(() => isMobile.value || isCoarsePointer.value)
+
+    // En táctil solo se muestra la última carpeta del directorio actual.
+    const promptDir = computed(() => {
+      const dir = currentDir.value || '/'
+      if (!touchMode.value) return dir
+      const parts = dir.split('/').filter(Boolean)
+      return parts.length ? parts[parts.length - 1] : '/'
+    })
 
     const fullHistory = computed(() => {
       const db = cmdStore.dbHistory || []
@@ -88,9 +110,12 @@ export default {
 
     function handleEnter() {
       if (autocompleteVisible.value && autocompleteOptions.value.length > 0) {
-        const idx = arrowIndex.value >= 0 ? arrowIndex.value : 0
-        pickAutocomplete(autocompleteOptions.value[idx])
-        return
+        // En táctil las sugerencias aparecen solas: sin una elegida, Enter ejecuta lo escrito.
+        if (!touchMode.value || arrowIndex.value >= 0) {
+          const idx = arrowIndex.value >= 0 ? arrowIndex.value : 0
+          pickAutocomplete(autocompleteOptions.value[idx])
+          return
+        }
       }
       submit()
     }
@@ -174,6 +199,12 @@ export default {
       buffer.value = historyIdx.value >= 0 ? h[historyIdx.value] : ''
     }
 
+    function onHistoryButton(dir) {
+      cmdStore.hideAutocomplete()
+      navHistory(dir)
+      inputEl.value?.focus()
+    }
+
     async function handleTab() {
       if (autocompleteVisible.value && autocompleteOptions.value.length > 0) {
         const idx = arrowIndex.value >= 0 ? arrowIndex.value : 0
@@ -235,6 +266,11 @@ export default {
     }
 
     function onInput() {
+      // Sin tecla Tab: en táctil se sugieren comandos mientras se escribe el nombre.
+      if (touchMode.value && buffer.value.startsWith('/') && !buffer.value.includes(' ')) {
+        cmdStore.showAutocomplete(suggest(buffer.value))
+        return
+      }
       cmdStore.hideAutocomplete()
     }
 
@@ -256,7 +292,35 @@ export default {
       autocompleteVisible, arrowIndex, currentDir,
       handleEnter, handleTab, handleUp, handleDown,
       hideAutocomplete, pickAutocomplete, onInput,
+      touchMode, promptDir, submit, onHistoryButton,
     }
   },
 }
 </script>
+
+<style scoped>
+.command-touch .command-group {
+  flex: 1 1 260px;
+  width: auto;
+  min-width: 0;
+}
+.command-touch .command-dir {
+  max-width: 35%;
+}
+.command-touch .command-dir-text {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.command-touch .command-group input {
+  min-width: 160px;
+  height: 44px;
+}
+.command-btn {
+  min-width: 44px;
+  height: 44px;
+}
+.command-touch .autocomplete-option {
+  min-height: 44px;
+}
+</style>

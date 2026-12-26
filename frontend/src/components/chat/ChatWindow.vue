@@ -1,6 +1,6 @@
 <template>
-  <div class="d-flex flex-column h-100 overflow-x-hidden" @click="closeCtxMenu">
-    <div class="d-flex flex-column flex-grow-1 overflow-hidden" style="min-height: 0;" :style="{ display: (ocMaximized && isOcSessionActive) ? 'none' : '' }">
+  <div class="d-flex flex-column h-100 overflow-x-hidden position-relative" @click="closeCtxMenu">
+    <div class="chat-scroll-area d-flex flex-column flex-grow-1 overflow-hidden" :style="{ display: (ocMaximized && isOcSessionActive) ? 'none' : '' }">
       <div class="flex-grow-1 overflow-y-auto" ref="messagesContainer" style="min-height: 0; overscroll-behavior: contain;" :style="{ fontSize: gitStore.chatZoom + '%' }">
         <div v-if="!activeSessionId" class="text-center text-muted mt-5">
           <h5 class="text-white">Selecciona o crea un nuevo chat</h5>
@@ -63,6 +63,7 @@ import XtermTerminal from './XtermTerminal.vue'
 import OpenCodeAgentTerminal from './OpenCodeAgentTerminal.vue'
 import DeteccionStateBar from './DeteccionStateBar.vue'
 import ContextMenuChat from './ContextMenuChat.vue'
+import { copyToClipboard } from '../../utils/clipboard.js'
 import HelpContent from '../help/HelpModal.vue'
 
 export default {
@@ -293,7 +294,8 @@ export default {
       const text = msg.content || ''
       if (!text) return
       try {
-        await navigator.clipboard.writeText(text)
+        // Con respaldo para contextos sin navigator.clipboard (acceso por HTTP desde el teléfono).
+        await copyToClipboard(text)
       } catch (err) {
         console.error('Error al copiar al portapapeles:', err.message)
       }
@@ -523,15 +525,6 @@ export default {
 </script>
 
 <style>
-html, body {
-  overflow-x: hidden;
-}
-.blink {
-  animation: blink 1s step-end infinite;
-}
-@keyframes blink {
-  50% { opacity: 0; }
-}
 .messages-list {
   padding: 1rem;
 }

@@ -284,17 +284,4 @@ export default {
   background: #ef4444;
   box-shadow: 0 0 4px #ef4444;
 }
-.btn-outline-argentina {
-  background-color: transparent;
-  color: #75AADB;
-  border: 1px solid #75AADB;
-}
-.btn-outline-argentina:hover {
-  background-color: #1a2a4e;
-  color: #75AADB;
-}
-.btn-outline-argentina:disabled {
-  opacity: 0.5;
-  cursor: not-allowed;
-}
 </style>

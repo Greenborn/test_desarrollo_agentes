@@ -2,69 +2,64 @@
   <div class="layout-controls d-flex align-items-center flex-shrink-0">
     <button
       class="layout-btn"
-      :class="{ active: !sidebarCollapsed }"
+      :class="{ active: !sidebarHidden }"
       @click="toggleSidebar"
       title="Toggle sidebar"
     >
       <div class="layout-icon split-h">
-        <div class="part left" :class="{ filled: !sidebarCollapsed }"></div>
+        <div class="part left" :class="{ filled: !sidebarHidden }"></div>
         <div class="part right"></div>
       </div>
     </button>
     <button
       class="layout-btn"
-      :class="{ active: !panelCollapsed }"
+      :class="{ active: !panelHidden }"
       @click="togglePanel"
       title="Toggle panel"
     >
       <div class="layout-icon split-v">
         <div class="part top"></div>
-        <div class="part bottom" :class="{ filled: !panelCollapsed }"></div>
+        <div class="part bottom" :class="{ filled: !panelHidden }"></div>
       </div>
     </button>
     <button
       class="layout-btn"
-      :class="{ active: !rightPanelCollapsed }"
+      :class="{ active: !rightPanelHidden }"
       @click="toggleRightPanel"
       title="Toggle right panel"
     >
       <div class="layout-icon split-h mirror-h">
         <div class="part left"></div>
-        <div class="part right" :class="{ filled: !rightPanelCollapsed }"></div>
+        <div class="part right" :class="{ filled: !rightPanelHidden }"></div>
       </div>
     </button>
     <button
       class="layout-btn"
-      :class="{ active: !centralPanelCollapsed }"
+      :class="{ active: !centralPanelHidden }"
       @click="toggleCentralPanel"
       title="Toggle central panel"
     >
       <div class="layout-icon window">
-        <div class="part content" :class="{ filled: !centralPanelCollapsed }"></div>
+        <div class="part content" :class="{ filled: !centralPanelHidden }"></div>
       </div>
     </button>
   </div>
 </template>
 
 <script>
-import { onMounted } from 'vue'
 import { storeToRefs } from 'pinia'
 import { useUiStore } from '../../stores/ui.js'
 
 export default {
   setup() {
     const ui = useUiStore()
-    const { sidebarCollapsed, panelCollapsed, rightPanelCollapsed, centralPanelCollapsed } = storeToRefs(ui)
-
-    onMounted(() => {
-      ui.loadLayoutPrefs()
-    })
+    const { sidebarHidden, panelHidden, rightPanelHidden, centralPanelHidden } = storeToRefs(ui)
 
     return {
-      sidebarCollapsed,
-      panelCollapsed,
-      rightPanelCollapsed,
-      centralPanelCollapsed,
+      sidebarHidden,
+      panelHidden,
+      rightPanelHidden,
+      centralPanelHidden,
       toggleSidebar: ui.toggleSidebar,
       togglePanel: ui.togglePanel,
       toggleRightPanel: ui.toggleRightPanel,

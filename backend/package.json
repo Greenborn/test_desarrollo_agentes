@@ -20,6 +20,7 @@
     "dev:all": "concurrently -n back,front -c cyan,magenta \"npm run dev\" \"npm run dev --prefix ../frontend\""
   },
   "dependencies": {
+    "@greenborn/express-greenborn-git-graph": "file:../opencode_dev/greenborn_1/express-greenborn-git-graph",
     "bcrypt": "^5.1.1",
     "better-sqlite3": "^11.10.0",
     "dotenv": "^16.4.7",

@@ -23,7 +23,7 @@ register({
       const { mostrar_modal } = useModal();
       mostrar_modal(FuncionalidadWizard, 'Asistente de Creación de Nueva Funcionalidad', {
         sessionId, proyectoId: data.proyectoId,
-      }, { size: 'full' });
+      }, { size: 'full', styles: { height: '92vh' } });
     } catch (err) {
       console.error('Error al verificar proyecto:', err.message);
       throw err;

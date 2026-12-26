@@ -31,7 +31,7 @@
 
       <button
         class="btn btn-sm py-0 px-1"
-        style="font-size: 0.7rem; color: #6b7280; background: none; border: none; line-height: 1;"
+        style="font-size: 0.7rem; color: #9ca3af; background: none; border: none; line-height: 1;"
         @click="refrescar"
         title="Refrescar estado"
       >↻</button>
@@ -56,7 +56,7 @@
           :disabled="!activeSessionId || startingInstancia"
           @click="iniciarInstancia"
         >{{ startingInstancia ? 'Iniciando…' : '▶ Iniciar Instancia Desarrollo' }}</button>
-        <span v-if="!activeSessionId" class="small" style="color: #6b7280;">Seleccione una sesión de chat para habilitar el botón.</span>
+        <span v-if="!activeSessionId" class="small" style="color: #9ca3af;">Seleccione una sesión de chat para habilitar el botón.</span>
       </template>
     </div>
 
@@ -64,7 +64,7 @@
       <span>No hay instancias asociadas a la sesión actual.</span>
       <button
         class="btn btn-sm py-0 px-1"
-        style="font-size: 0.7rem; color: #6b7280; background: none; border: none;"
+        style="font-size: 0.7rem; color: #9ca3af; background: none; border: none;"
         @click="filterBySession = false"
       >Mostrar todas</button>
     </div>

@@ -48,7 +48,14 @@
             </template>
             <template v-else>{{ getFileIcon(item.node) }}</template>
           </span>
-          <span class="tree-name text-truncate small">{{ item.node.name }}</span>
+          <span class="tree-name text-truncate small flex-grow-1 min-width-0">{{ item.node.name }}</span>
+          <button
+            v-if="isMobile"
+            type="button"
+            class="tree-more-btn flex-shrink-0"
+            :aria-label="'Acciones de ' + item.node.name"
+            @click.stop="onContextMenu($event, item)"
+          >⋮</button>
         </div>
         <div class="tree-virtual-spacer" :style="{ height: bottomPad + 'px' }"></div>
       </div>
@@ -82,10 +89,13 @@ import FileEditorModal from './FileEditorModal.vue'
 import RenameModal from './RenameModal.vue'
 import CsvViewerModal from './CsvViewerModal.vue'
 import ImageViewerModal from './ImageViewerModal.vue'
+import { useViewport } from '../../composables/useViewport.js'
 
 const IMAGE_EXTENSIONS = new Set(['png', 'jpg', 'jpeg', 'gif', 'svg', 'ico', 'webp', 'bmp'])
 
-const ROW_HEIGHT = 24
+// El alto de fila debe coincidir con el CSS de .tree-node (44 px con puntero táctil).
+const ROW_HEIGHT_FINE = 24
+const ROW_HEIGHT_COARSE = 44
 const VIRTUAL_BUFFER = 10
 
 const FILE_ICONS = {
@@ -137,18 +147,20 @@ export default {
     const scrollRef = ref(null)
     const scrollTop = ref(0)
     const viewportHeight = ref(0)
+    const { isCoarsePointer, isMobile } = useViewport()
+    const rowHeight = computed(() => (isCoarsePointer.value ? ROW_HEIGHT_COARSE : ROW_HEIGHT_FINE))
     const totalRows = computed(() => flatTree.value.length)
     const startIndex = computed(() => {
-      const from = Math.floor(scrollTop.value / ROW_HEIGHT) - VIRTUAL_BUFFER
+      const from = Math.floor(scrollTop.value / rowHeight.value) - VIRTUAL_BUFFER
       return Math.max(0, from)
     })
     const endIndex = computed(() => {
-      const count = Math.ceil(viewportHeight.value / ROW_HEIGHT) + VIRTUAL_BUFFER * 2
+      const count = Math.ceil(viewportHeight.value / rowHeight.value) + VIRTUAL_BUFFER * 2
       return Math.min(totalRows.value, startIndex.value + count)
     })
     const visibleItems = computed(() => flatTree.value.slice(startIndex.value, endIndex.value))
-    const topPad = computed(() => startIndex.value * ROW_HEIGHT)
-    const bottomPad = computed(() => (totalRows.value - endIndex.value) * ROW_HEIGHT)
+    const topPad = computed(() => startIndex.value * rowHeight.value)
+    const bottomPad = computed(() => (totalRows.value - endIndex.value) * rowHeight.value)
 
     function onScroll() {
       const el = scrollRef.value
@@ -260,7 +272,8 @@ export default {
         path: item.node.path,
         fullPath: item.node.path,
         type: item.node.type,
-        target: event.target,
+        // El botón «⋮» referencia a su fila, no a sí mismo.
+        target: event.target.closest('.tree-more-btn') ? event.target.closest('.tree-node') : event.target,
       }
       nextTick(() => {
         if (menuRef.value) {
@@ -431,7 +444,13 @@ export default {
 
     function updateViewportHeight() {
       const el = scrollRef.value
-      if (el) viewportHeight.value = el.clientHeight
+      // Con el árbol oculto (v-show) el alto es 0: se conserva el último valor.
+      if (!el || el.clientHeight === 0) return
+      const wasHidden = el.dataset.wasHidden === 'true'
+      delete el.dataset.wasHidden
+      viewportHeight.value = el.clientHeight
+      // El navegador puede perder el scroll de un elemento que estuvo oculto.
+      if (wasHidden) el.scrollTop = scrollTop.value
     }
 
     watch(visibleItems, (items) => {
@@ -454,6 +473,7 @@ export default {
       const el = scrollRef.value
       if (!el) return
       resizeObserver = new ResizeObserver(() => {
+        if (el.clientHeight === 0) el.dataset.wasHidden = 'true'
         updateViewportHeight()
       })
       resizeObserver.observe(el)
@@ -490,7 +510,7 @@ export default {
     })
 
     return {
-      tree, loading, error, flatTree, selectedFile, ctxMenu, fileTreeStore,
+      isMobile, tree, loading, error, flatTree, selectedFile, ctxMenu, fileTreeStore,
       imagePreviews, isImageFile,
       visibleItems, topPad, bottomPad, scrollRef, onScroll,
       getFileIcon, reloadTree, handleToggleDirectory, handleIsExpanded,
@@ -529,6 +549,14 @@ export default {
   white-space: nowrap;
   transition: background 0.1s;
   user-select: none;
+}
+.tree-more-btn {
+  width: 44px;
+  height: 100%;
+  background: none;
+  border: none;
+  color: #9ca3af;
+  font-size: 1rem;
 }
 .tree-virtual-spacer {
   width: 1px;
@@ -576,6 +604,9 @@ export default {
 }
 .context-menu {
   position: fixed;
+  max-height: calc(100vh - 16px);
+  max-height: calc(100dvh - 16px);
+  overflow-y: auto;
   z-index: 1050;
   background: #1a2744;
   border: 1px solid #75AADB;
@@ -615,5 +646,11 @@ export default {
 }
 @keyframes tree-spin {
   to { transform: rotate(360deg); }
+}
+@media (pointer: coarse) {
+  .tree-node {
+    height: 44px;
+    line-height: 44px;
+  }
 }
 </style>

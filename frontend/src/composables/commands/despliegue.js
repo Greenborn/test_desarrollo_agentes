@@ -211,7 +211,7 @@ register({
     }
 
     const uiStore = useUiStore();
-    if (uiStore.panelCollapsed) uiStore.togglePanel();
+    if (uiStore.panelHidden) uiStore.togglePanel();
 
     return lines.join('\n');
   },

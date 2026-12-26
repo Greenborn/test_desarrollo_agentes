@@ -1,4 +1,5 @@
 import { adjustContextMenuPosition } from '../utils/contextMenu.js'
+import { useViewport } from './useViewport.js'
 
 let initialized = false
 let backdropEl = null
@@ -13,6 +14,8 @@ export function useComponentContextMenu() {
     document.addEventListener('contextmenu', (e) => {
       // Alt + clic derecho lo usa el reporte contextual (@greenborn/vue-greenborn-reporte-contextual).
       if (e.altKey) return
+      // En táctil se conserva el comportamiento nativo de la pulsación larga (selección de texto).
+      if (useViewport().isCoarsePointer.value) return
       e.preventDefault()
       setTimeout(() => {
         if (document.querySelector('.context-menu-backdrop')) return

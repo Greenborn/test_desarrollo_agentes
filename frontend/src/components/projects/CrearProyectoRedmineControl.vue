@@ -386,28 +386,6 @@ export default {
   margin-top: 2px;
 }
 
-.btn-argentina {
-  background-color: #75AADB;
-  color: #fff;
-  border: 1px solid #75AADB;
-}
-.btn-argentina:hover {
-  background-color: #5a8fc0;
-  color: #fff;
-}
-.btn-argentina:disabled {
-  opacity: 0.6;
-}
-.btn-outline-argentina {
-  background-color: transparent;
-  color: #75AADB;
-  border: 1px solid #75AADB;
-}
-.btn-outline-argentina:hover {
-  background-color: #1a2744;
-  color: #75AADB;
-}
-
 .form-check-input {
   background-color: #374151;
   border-color: #75AADB;

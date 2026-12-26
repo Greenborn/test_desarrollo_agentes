@@ -1,5 +1,5 @@
 <template>
-  <div class="dev-instance-panel h-100 d-flex flex-column">
+  <div ref="rootRef" class="dev-instance-panel h-100 d-flex flex-column">
     <TabPanel
       class="flex-grow-1"
       style="min-height: 0;"
@@ -12,17 +12,21 @@
 </template>
 
 <script>
-import { watch } from 'vue'
+import { watch, ref } from 'vue'
 import { storeToRefs } from 'pinia'
 import { TabPanel, useTabController } from '@greenborn/vue-greenborn-panels'
 import { useUiStore } from '../../stores/ui.js'
 import { useChatStore } from '../../stores/chat.js'
 import { useActiveComponentsStore } from '../../stores/activeComponents.js'
 import { useModuleRegistry } from '../../composables/useModuleRegistry.js'
+import { useTabBarScroll } from '../../composables/useTabBarScroll.js'
 
 export default {
   components: { TabPanel },
   setup() {
+    const rootRef = ref(null)
+    useTabBarScroll(rootRef)
+
     const ui = useUiStore()
     const chat = useChatStore()
     const ac = useActiveComponentsStore()
@@ -62,6 +66,7 @@ export default {
     })
 
     return {
+      rootRef,
       ctl,
       onSelect,
     }

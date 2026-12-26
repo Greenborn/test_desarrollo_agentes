@@ -1,8 +1,11 @@
 <template>
   <div class="descripcion-mejorar-modal d-flex flex-column" style="height: 100%; min-height: 0;">
+    <div v-if="isMobile" class="btn-group flex-shrink-0 mb-2" role="group" aria-label="Sección visible">
+      <button v-for="sec in MOBILE_SECTIONS" :key="sec.id" type="button" class="btn btn-sm" :class="mobileSection === sec.id ? 'btn-argentina' : 'btn-outline-argentina'" :aria-pressed="mobileSection === sec.id" @click="mobileSection = sec.id">{{ sec.label }}</button>
+    </div>
     <div class="d-flex flex-grow-1" style="min-height: 0;">
       <!-- LEFT PANEL: OpenCode chat -->
-      <div class="d-flex flex-column flex-shrink-0" :style="{ width: leftPanelWidth + 'px', minWidth: '200px' }">
+      <div class="flex-column" :class="[!isMobile || mobileSection === 'opencode' ? 'd-flex' : 'd-none', isMobile ? 'flex-grow-1 min-width-0' : 'flex-shrink-0']" :style="isMobile ? null : { width: leftPanelWidth + 'px', minWidth: '200px' }">
         <div class="d-flex flex-column flex-grow-1" style="min-height: 0;">
           <div class="small fw-semibold text-secondary px-2 py-1 flex-shrink-0" style="border-bottom:1px solid #374151;font-size:0.65rem;">
             OpenCode
@@ -52,10 +55,10 @@
       </div>
 
       <!-- SPLITTER between left panel and right panel -->
-      <div class="desc-splitter" @mousedown.prevent="onLeftPanelSplitStart"></div>
+      <div v-if="!isMobile" class="desc-splitter drag-handle drag-handle-col" @pointerdown="onLeftPanelSplitStart"></div>
 
       <!-- COL 4: Inputs -->
-      <div class="d-flex flex-column gap-2 flex-grow-1" style="min-width: 50px; min-height: 0;">
+      <div class="desc-inputs flex-column gap-2 flex-grow-1" :class="!isMobile || mobileSection === 'data' ? 'd-flex' : 'd-none'" style="min-width: 50px; min-height: 0;">
         <label class="form-label small mb-0" style="color: #9ca3af;">Objetivo</label>
         <textarea
           v-model="objetivo"
@@ -94,19 +97,20 @@
       </div>
 
       <!-- SPLITTER 4 -->
-      <div class="desc-splitter" @mousedown.prevent="onResultSplitStart"></div>
+      <div v-if="!isMobile" class="desc-splitter drag-handle drag-handle-col" @pointerdown="onResultSplitStart"></div>
 
       <!-- COL 5: Result -->
       <div
-        class="d-flex flex-column flex-shrink-0"
-        :style="{ width: colResultWidth + 'px', minWidth: COL_RESULT_MIN + 'px' }"
+        class="flex-column"
+        :class="[!isMobile || mobileSection === 'response' ? 'd-flex' : 'd-none', isMobile ? 'flex-grow-1 min-width-0' : 'flex-shrink-0']"
+        :style="isMobile ? null : { width: colResultWidth + 'px', minWidth: COL_RESULT_MIN + 'px' }"
       >
-        <div class="d-flex justify-content-between align-items-center flex-shrink-0">
+        <div class="d-flex flex-wrap justify-content-between align-items-center flex-shrink-0">
           <label class="form-label small mb-0" style="color: #9ca3af;">
             Respuesta
             <span v-if="aiResponse" class="text-success ms-1" style="font-size: 0.65rem;">({{ aiResponse.length }} caracteres)</span>
           </label>
-          <div v-if="response" class="d-flex gap-1">
+          <div v-if="response" class="d-flex flex-wrap gap-1 align-items-center">
             <button
               class="btn btn-sm"
               :class="viewMode === 'rendered' ? 'btn-argentina' : 'btn-outline-secondary'"
@@ -175,6 +179,8 @@ import { useChatStore } from '../../stores/chat.js'
 import { useOpencodeStore } from '../../stores/opencode.js'
 import { settingGet, settingSet } from '../../services/settingService.js'
 import ChatFormatter from '../chat/ChatFormatter.vue'
+import { useDragResize } from '../../composables/useDragResize.js'
+import { useViewport } from '../../composables/useViewport.js'
 
 const LEFT_PANEL_WIDTH_KEY = 'desc_mejorar_left_panel_width'
 const LEFT_PANEL_MIN = 200
@@ -183,6 +189,11 @@ const COL_RESULT_WIDTH_KEY = 'desc_mejorar_col_result_width'
 const COL_RESULT_MIN = 180
 const COL_RESULT_DEFAULT = 350
 const FONT_SIZE_KEY = 'descripcion_modal_font_size'
+const MOBILE_SECTIONS = [
+  { id: 'data', label: 'Datos' },
+  { id: 'opencode', label: 'OpenCode' },
+  { id: 'response', label: 'Respuesta' },
+]
 
 async function streamRefine(text, systemPrompt, sessionId) {
   const res = await fetch('/api/chat/refine', {
@@ -236,6 +247,8 @@ export default {
     const { ocultar_modal } = useModal()
     const parametros = props.parametros
     const chatStore = useChatStore()
+    const { isMobile } = useViewport()
+    const mobileSection = ref('data')
 
     const objetivo = ref('')
     const notasReunion = ref('')
@@ -268,30 +281,24 @@ export default {
       })
     })
 
-    function onLeftPanelSplitStart(e) {
-      const startX = e.clientX
-      const startWidth = leftPanelWidth.value
-      const container = e.target.closest('.descripcion-mejorar-modal')
-
-      function onMouseMove(e) {
+    let startX, startWidth, container
+    const onLeftPanelSplitStart = useDragResize({
+      cursor: 'col-resize',
+      onStart(e) {
+        startX = e.clientX
+        startWidth = leftPanelWidth.value
+        container = e.target.closest('.descripcion-mejorar-modal')
+      },
+      onMove(e) {
         const delta = e.clientX - startX
         const containerWidth = container ? container.getBoundingClientRect().width : 800
         const maxWidth = containerWidth - colResultWidth.value - COL_RESULT_MIN
         leftPanelWidth.value = Math.max(LEFT_PANEL_MIN, Math.min(maxWidth, startWidth + delta))
-      }
-
-      function onMouseUp() {
-        document.removeEventListener('mousemove', onMouseMove)
-        document.removeEventListener('mouseup', onMouseUp)
-        document.body.style.cursor = ''
-        document.body.style.userSelect = ''
-      }
-
-      document.addEventListener('mousemove', onMouseMove)
-      document.addEventListener('mouseup', onMouseUp)
-      document.body.style.cursor = 'col-resize'
-      document.body.style.userSelect = 'none'
-    }
+      },
+      onEnd() {
+        saveLeftPanelWidth()
+      },
+    })
 
     async function iniciarOpencode() {
       if (!parametros.sessionId) return
@@ -419,32 +426,25 @@ export default {
       }
     }
 
-    function onResultSplitStart(e) {
-      const startX = e.clientX
-      const startWidth = colResultWidth.value
-      const container = e.target.closest('.descripcion-mejorar-modal')
-
-      function onMouseMove(e) {
-        const delta = startX - e.clientX
-        const containerWidth = container ? container.getBoundingClientRect().width : 600
+    let resultStartX, resultStartWidth, resultContainer
+    const onResultSplitStart = useDragResize({
+      cursor: 'col-resize',
+      onStart(e) {
+        resultStartX = e.clientX
+        resultStartWidth = colResultWidth.value
+        resultContainer = e.target.closest('.descripcion-mejorar-modal')
+      },
+      onMove(e) {
+        const delta = resultStartX - e.clientX
+        const containerWidth = resultContainer ? resultContainer.getBoundingClientRect().width : 600
         const minRemaining = LEFT_PANEL_MIN
         const maxWidth = containerWidth - leftPanelWidth.value - minRemaining
-        colResultWidth.value = Math.max(COL_RESULT_MIN, Math.min(maxWidth, startWidth + delta))
-      }
-
-      function onMouseUp() {
-        document.removeEventListener('mousemove', onMouseMove)
-        document.removeEventListener('mouseup', onMouseUp)
-        document.body.style.cursor = ''
-        document.body.style.userSelect = ''
+        colResultWidth.value = Math.max(COL_RESULT_MIN, Math.min(maxWidth, resultStartWidth + delta))
+      },
+      onEnd() {
         saveResultWidth()
-      }
-
-      document.addEventListener('mousemove', onMouseMove)
-      document.addEventListener('mouseup', onMouseUp)
-      document.body.style.cursor = 'col-resize'
-      document.body.style.userSelect = 'none'
-    }
+      },
+    })
 
     onMounted(async () => {
       await Promise.all([
@@ -469,6 +469,7 @@ export default {
 
     async function generar() {
       if (!notasReunion.value.trim()) return
+      mobileSection.value = 'response'
       loading.value = true
       response.value = ''
       aiResponse.value = ''
@@ -544,6 +545,7 @@ export default {
     return {
       objetivo, notasReunion, textoAdicional, response, aiResponse, loading, viewMode, fontSize,
       generar, aplicar, cancelar, copiarTexto, aumentarFont, disminuirFont,
+      isMobile, mobileSection, MOBILE_SECTIONS, COL_RESULT_MIN,
       colResultWidth, leftPanelWidth,
       onResultSplitStart, onLeftPanelSplitStart,
       ocAgentLinked, ocMessages, ocInput, ocSending, ocChatRef, sendToOc, iniciarOpencode,
@@ -553,32 +555,24 @@ export default {
 </script>
 
 <style scoped>
-.btn-argentina {
-  background-color: #75AADB;
-  color: #fff;
-  border: 1px solid #75AADB;
-}
-.btn-argentina:hover {
-  background-color: #5a8fc0;
-  color: #fff;
-}
-.btn-argentina:disabled {
-  opacity: 0.6;
-}
-.btn-outline-argentina {
-  background-color: transparent;
-  color: #75AADB;
-  border: 1px solid #75AADB;
-}
-.btn-outline-argentina:hover {
-  background-color: #1a2744;
-  color: #75AADB;
-}
 .blink {
   animation: blink 1s step-end infinite;
 }
 @keyframes blink {
   50% { opacity: 0; }
+}
+
+@media (max-width: 767.98px), (max-height: 500px) and (pointer: coarse) {
+  /* El pie queda fijo: cada sección tiene su propio scroll. */
+  .descripcion-mejorar-modal {
+    flex: 1;
+  }
+  .desc-inputs {
+    overflow-y: auto;
+  }
+  .desc-inputs > * {
+    flex-shrink: 0;
+  }
 }
 
 .desc-splitter {

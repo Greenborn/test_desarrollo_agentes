@@ -64,18 +64,6 @@ export default {
 </script>
 
 <style scoped>
-.btn-outline-argentina {
-  background-color: transparent;
-  color: #75AADB;
-  border: 1px solid #75AADB;
-}
-.btn-outline-argentina:hover:not(:disabled) {
-  background-color: #1a2a4e;
-  color: #75AADB;
-}
-.btn-outline-argentina:disabled {
-  opacity: 0.6;
-}
 code {
   color: #E8B800;
 }

@@ -1,6 +1,10 @@
 <template>
-  <div class="file-editor-modal d-flex" style="height: 80vh;">
-    <div class="d-flex flex-column flex-grow-1" style="min-width: 0; min-height: 0;">
+  <div class="file-editor-modal d-flex" :class="{ 'flex-column': isMobile }" style="height: 80vh;">
+    <div v-if="isMobile" class="btn-group flex-shrink-0 p-1" role="group" aria-label="Panel visible">
+      <button type="button" class="btn btn-sm" :class="mobilePanel === 'editor' ? 'btn-argentina' : 'btn-outline-argentina'" :aria-pressed="mobilePanel === 'editor'" @click="mobilePanel = 'editor'">Editor</button>
+      <button type="button" class="btn btn-sm" :class="mobilePanel === 'opencode' ? 'btn-argentina' : 'btn-outline-argentina'" :aria-pressed="mobilePanel === 'opencode'" @click="mobilePanel = 'opencode'">OpenCode</button>
+    </div>
+    <div class="flex-column flex-grow-1" :class="!isMobile || mobilePanel === 'editor' ? 'd-flex' : 'd-none'" style="min-width: 0; min-height: 0;">
       <div v-if="loading" class="d-flex align-items-center justify-content-center flex-grow-1 text-muted small">
         Cargando archivo...
       </div>
@@ -47,8 +51,8 @@
         </div>
       </div>
     </div>
-    <div class="editor-oc-splitter" @mousedown.prevent="onOcSplitStart"></div>
-    <div class="editor-oc-panel flex-shrink-0 overflow-hidden" :style="{ width: ocPanelWidth + 'px' }">
+    <div v-if="!isMobile" class="editor-oc-splitter drag-handle drag-handle-col" @pointerdown="onOcSplitStart"></div>
+    <div v-show="!isMobile || mobilePanel === 'opencode'" class="editor-oc-panel overflow-hidden" :class="isMobile ? 'flex-grow-1 min-h-0' : 'flex-shrink-0'" :style="isMobile ? null : { width: ocPanelWidth + 'px' }">
       <FileEditorOpenCodeChat :cwd="cwd" />
     </div>
   </div>
@@ -62,6 +66,8 @@ import FileEditorOpenCodeChat from './FileEditorOpenCodeChat.vue'
 import JsonTreeView from '../utils/JsonTreeView.vue'
 import { useChatStore } from '../../stores/chat.js'
 import { settingSet, settingGet } from '../../services/settingService.js'
+import { useDragResize } from '../../composables/useDragResize.js'
+import { useViewport } from '../../composables/useViewport.js'
 
 const API = '/api'
 const OC_PANEL_WIDTH_KEY = 'editor_oc_width'
@@ -80,6 +86,8 @@ export default {
     const { ocultar_modal } = useModal()
     const parametros = props.parametros
     const chat = useChatStore()
+    const { isMobile } = useViewport()
+    const mobilePanel = ref('editor')
     const content = ref('')
     const originalContent = ref('')
     const loading = ref(false)
@@ -136,28 +144,21 @@ export default {
       }
     }
 
-    function onOcSplitStart(e) {
-      const container = e.target.closest('.file-editor-modal')
-
-      function onMouseMove(e) {
+    let container
+    const onOcSplitStart = useDragResize({
+      cursor: 'col-resize',
+      onStart(e) {
+        container = e.target.closest('.file-editor-modal')
+      },
+      onMove(e) {
         const containerWidth = container ? container.getBoundingClientRect().width : window.innerWidth
         const newWidth = containerWidth - (e.clientX - container.getBoundingClientRect().left)
         ocPanelWidth.value = Math.max(OC_PANEL_WIDTH_MIN, Math.min(containerWidth * 0.5, newWidth))
-      }
-
-      function onMouseUp() {
-        document.removeEventListener('mousemove', onMouseMove)
-        document.removeEventListener('mouseup', onMouseUp)
-        document.body.style.cursor = ''
-        document.body.style.userSelect = ''
+      },
+      onEnd() {
         saveOcPanelWidth()
-      }
-
-      document.addEventListener('mousemove', onMouseMove)
-      document.addEventListener('mouseup', onMouseUp)
-      document.body.style.cursor = 'col-resize'
-      document.body.style.userSelect = 'none'
-    }
+      },
+    })
 
     function toggleMode() {
       editMode.value = !editMode.value
@@ -223,6 +224,7 @@ export default {
       content, loading, saving, saved, error, dirty,
       editMode, isMarkdown, isJson, parsedJson, toggleMode,
       save, reload, cwd,
+      isMobile, mobilePanel,
       ocPanelWidth, onOcSplitStart, ocultar_modal, parametros,
     }
   },
@@ -267,18 +269,6 @@ export default {
 .file-editor::placeholder {
   color: #484f58;
 }
-.btn-argentina {
-  background-color: #75AADB;
-  color: #fff;
-  border: 1px solid #75AADB;
-}
-.btn-argentina:hover {
-  background-color: #5a8fc0;
-  color: #fff;
-}
-.btn-argentina:disabled {
-  opacity: 0.6;
-}
 .editor-oc-splitter {
   width: 6px;
   cursor: col-resize;
@@ -294,5 +284,11 @@ export default {
 .editor-oc-panel {
   border-left: 1px solid #374151;
   min-width: 200px;
+}
+@media (max-width: 767.98px), (max-height: 500px) and (pointer: coarse) {
+  .editor-oc-panel {
+    border-left: none;
+    min-width: 0;
+  }
 }
 </style>

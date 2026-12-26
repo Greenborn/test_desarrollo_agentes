@@ -1,7 +1,7 @@
 <template>
-  <div class="fab-wrapper">
+  <div v-show="!ui.mobilePanel" class="fab-wrapper" :class="{ 'fab-wrapper-sheet': isMobile && open }">
     <Transition name="fab-bubble">
-      <div v-if="open" class="fab-bubble">
+      <div v-if="open" class="fab-bubble" :class="{ 'fab-sheet': isMobile }" :style="sheetStyle">
         <div class="fab-bubble-header d-flex justify-content-between align-items-center px-3 py-2">
           <span class="small fw-semibold" style="color: #e0e0e0;">Chat DeepSeek</span>
           <button class="btn btn-sm p-0 border-0" style="color: #9ca3af; line-height: 1;" @click="close" title="Cerrar">&times;</button>
@@ -13,7 +13,7 @@
               v-model="text"
               class="form-control bg-dark text-light border-secondary font-monospace"
               rows="4"
-              placeholder="Escribe tu mensaje... (Enter para enviar)"
+              :placeholder="isCoarsePointer ? 'Escribe tu mensaje...' : 'Escribe tu mensaje... (Enter para enviar)'"
               @keydown="onFabTextareaKeydown"
               @input="onFabTextareaInput"
               @click="onFabTextareaInput"
@@ -35,6 +35,7 @@
       </div>
     </Transition>
     <button
+      v-show="!(isMobile && open)"
       class="fab-btn"
       :class="{ active: open }"
       @click="toggle"
@@ -48,8 +49,10 @@
 
 <script>
 import { ref, watch, nextTick, onUnmounted, reactive } from 'vue'
+import { useViewport } from '../../composables/useViewport.js'
 import { useMustacheAutocomplete } from '../../composables/useMustacheAutocomplete.js'
 import { useChatStore } from '../../stores/chat.js'
+import { useUiStore } from '../../stores/ui.js'
 import { useProjectVariablesStore } from '../../stores/projectVariables.js'
 import VariableAutocomplete from './VariableAutocomplete.vue'
 
@@ -66,8 +69,43 @@ export default {
     const text = ref('')
     const textareaRef = ref(null)
     const chatStore = useChatStore()
+    const ui = useUiStore()
     const projectVarStore = useProjectVariablesStore()
     const fabAC = reactive(useMustacheAutocomplete())
+    const { isMobile, isCoarsePointer } = useViewport()
+
+    // iOS no achica el viewport con el teclado abierto: la hoja se desplaza según visualViewport.
+    const sheetStyle = ref({})
+    let viewportListening = false
+
+    function updateSheetPosition() {
+      const vv = window.visualViewport
+      const offset = Math.max(0, window.innerHeight - vv.height - vv.offsetTop)
+      sheetStyle.value = { bottom: offset + 'px', maxHeight: vv.height + 'px' }
+    }
+
+    function stopViewportListeners() {
+      if (!viewportListening) return
+      window.visualViewport.removeEventListener('resize', updateSheetPosition)
+      window.visualViewport.removeEventListener('scroll', updateSheetPosition)
+      viewportListening = false
+      sheetStyle.value = {}
+    }
+
+    watch(() => open.value && isMobile.value, (active) => {
+      if (!active) {
+        stopViewportListeners()
+        return
+      }
+      if (!window.visualViewport) {
+        console.log('[DeepSeekChatFab] visualViewport no disponible: la hoja queda al pie')
+        return
+      }
+      window.visualViewport.addEventListener('resize', updateSheetPosition)
+      window.visualViewport.addEventListener('scroll', updateSheetPosition)
+      viewportListening = true
+      updateSheetPosition()
+    })
 
     function draftKey() {
       return props.activeSessionId ? DRAFT_KEY + '_' + props.activeSessionId : DRAFT_KEY
@@ -171,6 +209,8 @@ export default {
         }
         return
       }
+      // En táctil Enter inserta un salto de línea: solo envía el botón.
+      if (isCoarsePointer.value) return
       if (e.key === 'Enter' && !e.shiftKey && !e.ctrlKey && !e.altKey && !e.metaKey) {
         e.preventDefault()
         send()
@@ -206,28 +246,40 @@ export default {
       window.addEventListener('keydown', onKeydown)
     }
     onUnmounted(() => {
+      stopViewportListeners()
       if (typeof window !== 'undefined') {
         window.removeEventListener('keydown', onKeydown)
       }
     })
 
-    return { open, text, textareaRef, fabAC, toggle, send, close, onInput, onFabTextareaInput, onFabTextareaKeydown, onFabTextareaBlur, selectFabVariable }
+    return {
+      isMobile, isCoarsePointer, sheetStyle, ui, open, text, textareaRef, fabAC, toggle, send, close, onInput, onFabTextareaInput, onFabTextareaKeydown, onFabTextareaBlur, selectFabVariable }
   },
 }
 </script>
 
 <style scoped>
+/* Ocupa el área del chat (sin capturar eventos) para que la burbuja se ajuste a ella. */
 .fab-wrapper {
-  position: fixed;
-  bottom: 24px;
+  position: absolute;
+  top: 8px;
   right: 24px;
+  bottom: 24px;
+  left: 24px;
   z-index: 1050;
   display: flex;
   flex-direction: column;
+  justify-content: flex-end;
   align-items: flex-end;
+  pointer-events: none;
+}
+.fab-btn,
+.fab-bubble {
+  pointer-events: auto;
 }
 
 .fab-btn {
+  flex-shrink: 0;
   width: 52px;
   height: 52px;
   border-radius: 50%;
@@ -253,11 +305,12 @@ export default {
 }
 
 .fab-bubble {
-  position: absolute;
-  bottom: 60px;
-  right: 0;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  margin-bottom: 8px;
   width: 360px;
-  max-width: calc(100vw - 48px);
+  max-width: 100%;
   background: #16213e;
   border: 1px solid #374151;
   border-radius: 12px;
@@ -265,6 +318,49 @@ export default {
   overflow: hidden;
 }
 
+/* Móvil: hoja a todo el ancho al pie, sobre la barra flotante de sesiones. */
+.fab-wrapper-sheet {
+  z-index: 1055;
+}
+.fab-bubble.fab-sheet {
+  position: fixed;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  display: flex;
+  flex-direction: column;
+  width: auto;
+  max-width: none;
+  border-radius: 12px 12px 0 0;
+  padding-bottom: env(safe-area-inset-bottom);
+}
+.fab-sheet .fab-bubble-header,
+.fab-sheet .fab-bubble-footer {
+  flex-shrink: 0;
+}
+.fab-sheet .fab-bubble-header .btn {
+  min-width: 44px;
+  min-height: 44px;
+  font-size: 1.5rem;
+}
+.fab-sheet .fab-bubble-body {
+  min-height: 0;
+  overflow-y: auto;
+}
+.fab-sheet .fab-bubble-footer .btn {
+  min-height: 44px;
+  padding-right: 20px;
+  padding-left: 20px;
+}
+
+.fab-bubble-header,
+.fab-bubble-footer {
+  flex-shrink: 0;
+}
+.fab-bubble-body {
+  min-height: 0;
+  overflow-y: auto;
+}
 .fab-bubble-header {
   border-bottom: 1px solid #374151;
 }
@@ -292,16 +388,4 @@ export default {
   transform: translateY(8px) scale(0.96);
 }
 
-.btn-argentina {
-  background-color: #75AADB;
-  color: #fff;
-  border: 1px solid #75AADB;
-}
-.btn-argentina:hover {
-  background-color: #5a8fc0;
-  color: #fff;
-}
-.btn-argentina:disabled {
-  opacity: 0.6;
-}
 </style>

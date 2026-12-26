@@ -92,4 +92,11 @@ export default {
   background: #374151;
   margin: 4px 0;
 }
+@media (pointer: coarse) {
+  .context-menu-item {
+    display: flex;
+    align-items: center;
+    min-height: 44px;
+  }
+}
 </style>

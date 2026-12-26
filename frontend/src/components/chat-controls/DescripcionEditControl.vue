@@ -78,7 +78,7 @@ export default {
         onApply: (improved) => {
           text.value = improved
         },
-      }, { size: 'full' })
+      }, { size: 'full', styles: { height: '92vh' } })
     }
 
     onMounted(() => {
@@ -89,36 +89,3 @@ export default {
   },
 }
 </script>
-
-<style scoped>
-.btn-argentina {
-  background-color: #75AADB;
-  color: #fff;
-  border: 1px solid #75AADB;
-}
-.btn-argentina:hover {
-  background-color: #5a8fc0;
-  color: #fff;
-}
-.btn-argentina:disabled {
-  opacity: 0.6;
-}
-.btn-argentina-outline {
-  background-color: transparent;
-  color: #75AADB;
-  border: 1px solid #75AADB;
-}
-.btn-argentina-outline:hover {
-  background-color: #1a2744;
-  color: #75AADB;
-}
-.btn-outline-argentina {
-  background-color: transparent;
-  color: #75AADB;
-  border: 1px solid #75AADB;
-}
-.btn-outline-argentina:hover {
-  background-color: #1a2744;
-  color: #75AADB;
-}
-</style>

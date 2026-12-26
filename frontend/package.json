@@ -9,9 +9,10 @@
     "preview": "vite preview"
   },
   "dependencies": {
+    "@greenborn/vue-greenborn-git-graph": "file:../opencode_dev/greenborn_1/vue-greenborn-git-graph",
     "@greenborn/vue-greenborn-modal-manager": "^1.7.1",
     "@greenborn/vue-greenborn-panels": "^1.0.0",
-    "@greenborn/vue-greenborn-reporte-contextual": "^0.2.2",
+    "@greenborn/vue-greenborn-reporte-contextual": "^0.4.0",
     "@greenborn/vue-table-editor": "^1.5.0",
     "@xterm/addon-fit": "^0.11.0",
     "@xterm/addon-image": "^0.9.0",

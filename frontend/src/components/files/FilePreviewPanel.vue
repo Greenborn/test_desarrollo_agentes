@@ -112,7 +112,7 @@
           <table class="table table-sm table-dark table-bordered mb-0" style="font-size: 0.65rem;">
             <thead v-if="csvColumns.length > 0">
               <tr>
-                <th class="text-center" style="width: 24px; color: #6b7280;">#</th>
+                <th class="text-center" style="width: 24px; color: #9ca3af;">#</th>
                 <th v-for="(col, ci) in csvColumns" :key="ci" class="text-nowrap" style="color: #75AADB;">{{ col }}</th>
               </tr>
             </thead>

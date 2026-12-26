@@ -151,6 +151,7 @@ export default {
 
     const tableConfig = computed(() => ({
       selectionMode: 'single',
+      mobileListView: true,
       hideToolbarEnd: true,
       hideCsvExport: true,
       showPaginator: false,

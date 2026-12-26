@@ -124,7 +124,8 @@ function parseMarkdown(text) {
           if (a.endsWith(':')) return ' style="text-align:right"'
           return ''
         })
-        let tableHtml = '<table class="table table-dark table-bordered table-sm mb-2" style="border: 1px solid #555; color: #e0e0e0;"><thead><tr>'
+        // El contenedor da scroll horizontal propio a las tablas anchas (estilos en app.css).
+        let tableHtml = '<div class="md-table-wrap"><table class="table table-dark table-bordered table-sm mb-2" style="border: 1px solid #555; color: #e0e0e0;"><thead><tr>'
         headerCells.forEach((cell, idx) => {
           tableHtml += `<th${alignments[idx] || ''}>${processInline(cell)}</th>`
         })
@@ -137,7 +138,7 @@ function parseMarkdown(text) {
           })
           tableHtml += '</tr>'
         }
-        tableHtml += '</tbody></table>'
+        tableHtml += '</tbody></table></div>'
         out.push(tableHtml)
         continue
       }
@@ -202,7 +203,9 @@ function parseMarkdown(text) {
   const final = result.replace(/%%CB(\d+)%%/g, (_, idx) => {
     const b = codeBlocks[parseInt(idx)]
     const lang = b.lang ? ` class="language-${b.lang}"` : ''
-    return `<pre${lang}><code>${escapeHtml(b.code)}</code></pre>`
+    // b.code sale de `html`, que ya pasó por escapeHtml al inicio: no escapar otra vez
+    // (se verían las entidades) ni quitar aquel primer escape (permitiría inyectar HTML).
+    return `<pre${lang}><code>${b.code}</code></pre>`
   })
 
   const hasMarkdown = /<(h[1-6]|strong|em|code|pre|ul|ol|li|blockquote|hr|a|table|th|td|tr|thead|tbody)\b/.test(final)

@@ -1,5 +1,5 @@
 <template>
-  <div class="skills-tab d-flex flex-column h-100 overflow-hidden">
+  <div ref="panelRef" class="skills-tab d-flex flex-column h-100 overflow-hidden">
     <div v-if="!activeSession" class="d-flex flex-column align-items-center justify-content-center flex-grow-1 text-secondary small px-3 text-center">
       <span>Seleccione una sesión de chat</span>
     </div>
@@ -11,8 +11,12 @@
           <button v-if="hasWorkspaceRepo" class="btn btn-sm btn-outline-info py-0 px-2" style="font-size: 0.65rem;" @click="crearSkill('workspace')">+ Ambiente</button>
         </div>
       </div>
+      <div v-if="isCompact" class="btn-group flex-shrink-0 p-1" role="group" aria-label="Sección de skills">
+        <button v-for="sec in MOBILE_SECTIONS" :key="sec.id" type="button" class="btn btn-sm" :class="mobileSection === sec.id ? 'btn-argentina' : 'btn-outline-argentina'" :aria-pressed="mobileSection === sec.id" @click="mobileSection = sec.id">{{ sec.label }}</button>
+      </div>
       <div class="d-flex flex-grow-1 overflow-hidden" style="min-height: 0;">
-        <div class="skills-list flex-shrink-0 overflow-y-auto" style="width: 120px; border-right: 1px solid #374151; background: #16213e;">
+        <!-- En móvil las secciones siguen montadas y solo se ocultan, para no perder cambios ni la conversación. -->
+        <div v-show="!isCompact || mobileSection === 'list'" class="skills-list overflow-y-auto" :class="isCompact ? 'flex-grow-1 min-width-0' : 'flex-shrink-0'" :style="isCompact ? null : { width: '120px' }" style="border-right: 1px solid #374151; background: #16213e;">
           <div v-if="loadingSkills" class="d-flex align-items-center justify-content-center text-secondary small py-4">
             <span class="spinner-border spinner-border-sm me-1" role="status"></span>
           </div>
@@ -26,8 +30,8 @@
             <span v-if="s.source === 'workspace'" class="badge flex-shrink-0" style="font-size:0.5rem; background:#1a5fb4; color:#fff; line-height:1.2;">Ambiente</span>
           </div>
         </div>
-        <div class="skills-editor-agent d-flex flex-grow-1 overflow-hidden">
-          <div class="skills-editor d-flex flex-column overflow-hidden flex-grow-1" :style="{ minWidth: skillsEditorMinWidth + 'px' }">
+        <div class="skills-editor-agent flex-grow-1 overflow-hidden min-width-0" :class="!isCompact || mobileSection !== 'list' ? 'd-flex' : 'd-none'">
+          <div class="skills-editor flex-column overflow-hidden flex-grow-1" :class="!isCompact || mobileSection === 'editor' ? 'd-flex' : 'd-none'" :style="{ minWidth: isCompact ? 0 : skillsEditorMinWidth + 'px' }">
             <div v-if="!selectedSkill" class="d-flex align-items-center justify-content-center flex-grow-1 text-secondary small px-3 text-center">
               <span>Seleccione un skill para editar</span>
             </div>
@@ -57,8 +61,8 @@
               </div>
             </template>
           </div>
-          <div class="skills-agent-splitter" @mousedown.prevent="onAgentSplitStart"></div>
-          <div class="skills-agent d-flex flex-column overflow-hidden" :style="{ width: agentWidth + 'px', minWidth: '120px' }">
+          <div v-if="!isCompact" class="skills-agent-splitter drag-handle drag-handle-col" @pointerdown="onAgentSplitStart"></div>
+          <div class="skills-agent flex-column overflow-hidden" :class="[!isCompact || mobileSection === 'agent' ? 'd-flex' : 'd-none', { 'flex-grow-1': isCompact }]" :style="isCompact ? null : { width: agentWidth + 'px', minWidth: '120px' }">
             <div class="agent-header d-flex align-items-center px-2 py-1 flex-shrink-0 gap-1" style="border-bottom: 1px solid #374151;">
               <span class="small text-muted">Agente OpenCode</span>
               <div v-if="agentReady" class="ms-auto d-flex gap-1">
@@ -121,16 +125,25 @@ import { useModal } from '@greenborn/vue-greenborn-modal-manager'
 import { useWorkspaceStore } from '../../../stores/workspace.js'
 import { settingSet, settingGet } from '../../../services/settingService.js'
 import ChatFormatter from '../../../components/chat/ChatFormatter.vue'
+import { useDragResize } from '../../../composables/useDragResize.js'
+import { useCompactPanel } from '../../../composables/useCompactPanel.js'
 
 const SKILLS_AGENT_WIDTH_KEY = 'skills_agent_width'
 const SKILLS_AGENT_MIN_WIDTH = 120
 const SKILLS_EDITOR_MIN_WIDTH = 120
+const MOBILE_SECTIONS = [
+  { id: 'list', label: 'Lista' },
+  { id: 'editor', label: 'Editor' },
+  { id: 'agent', label: 'Agente' },
+]
 
 export default {
   name: 'SkillsTab',
   components: { ChatFormatter },
   setup() {
     const chat = useChatStore()
+    const { panelRef, isCompact } = useCompactPanel(560)
+    const mobileSection = ref('list')
     const { mostrar_alerta } = useModal()
     const wsStore = useWorkspaceStore()
     const { sessions, activeSessionId } = storeToRefs(chat)
@@ -263,31 +276,24 @@ function resetAgentState() {
       }
     }
 
-    function onAgentSplitStart(e) {
-      const startX = e.clientX
-      const startWidth = agentWidth.value
-      const container = e.target.closest('.skills-editor-agent')
-      const containerWidth = container ? container.getBoundingClientRect().width : 400
-
-      function onMouseMove(e) {
+    let startX, startWidth, container, containerWidth
+    const onAgentSplitStart = useDragResize({
+      cursor: 'col-resize',
+      onStart(e) {
+        startX = e.clientX
+        startWidth = agentWidth.value
+        container = e.target.closest('.skills-editor-agent')
+        containerWidth = container ? container.getBoundingClientRect().width : 400
+      },
+      onMove(e) {
         const delta = startX - e.clientX
         const maxWidth = containerWidth - SKILLS_EDITOR_MIN_WIDTH
         agentWidth.value = Math.max(SKILLS_AGENT_MIN_WIDTH, Math.min(maxWidth, startWidth + delta))
-      }
-
-      function onMouseUp() {
-        document.removeEventListener('mousemove', onMouseMove)
-        document.removeEventListener('mouseup', onMouseUp)
-        document.body.style.cursor = ''
-        document.body.style.userSelect = ''
+      },
+      onEnd() {
         saveAgentWidth()
-      }
-
-      document.addEventListener('mousemove', onMouseMove)
-      document.addEventListener('mouseup', onMouseUp)
-      document.body.style.cursor = 'col-resize'
-      document.body.style.userSelect = 'none'
-    }
+      },
+    })
 
     const hasWorkspaceRepo = ref(false)
 
@@ -315,6 +321,7 @@ function resetAgentState() {
         if (!confirm(`Hay cambios sin guardar en "${selectedSkill.value?.name}". ¿Descartar cambios?`)) return
       }
       selectedSkill.value = skill
+      mobileSection.value = 'editor'
       editorDirty.value = false
       editorContent.value = ''
       try {
@@ -642,6 +649,8 @@ ${text}`
       activeSession,
       skills, loadingSkills, selectedSkill,
       editorContent, editorDirty, savingSkill, formatMd,
+      panelRef,
+      isCompact, mobileSection, MOBILE_SECTIONS,
       agentWidth, skillsEditorMinWidth,
       agentReady, agentStarting, agentMessages, agentPrompt,
       agentStreaming, agentStreamText, agentThinkingText, thinkingExpanded,
@@ -660,6 +669,11 @@ ${text}`
 }
 .skills-list {
   background: #16213e;
+}
+@media (max-width: 767.98px), (max-height: 500px) and (pointer: coarse) {
+  .skills-agent {
+    border-left: none;
+  }
 }
 .skill-item {
   cursor: pointer;

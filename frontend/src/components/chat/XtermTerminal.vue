@@ -1,5 +1,5 @@
 <template>
-  <div class="xterm-wrapper" ref="wrapperRef" :class="{ 'xterm-fullscreen': fullscreen }" @contextmenu.prevent="onContextMenu">
+  <div class="xterm-wrapper" ref="wrapperRef" :class="{ 'xterm-fullscreen': fullscreen, 'xterm-mobile': isMobile }" @contextmenu.prevent="onContextMenu">
     <div class="xterm-toolbar">
       <span class="toolbar-title">{{ label }}</span>
       <div class="toolbar-actions">
@@ -10,6 +10,10 @@
       </div>
     </div>
     <div ref="containerRef" class="xterm-container" @contextmenu.prevent="onContextMenu"></div>
+    <!-- pointerdown.prevent: la terminal no pierde el foco, así el teclado en pantalla sigue abierto. -->
+    <div v-if="isMobile" class="xterm-keys" @contextmenu.prevent.stop>
+      <button v-for="k in MOBILE_KEYS" :key="k.label" type="button" class="toolbar-btn" :aria-label="k.name" @pointerdown.prevent @click="sendKey(k)">{{ k.label }}</button>
+    </div>
     <div v-if="ctxMenu.show" ref="menuRef" class="xterm-ctx-menu" :style="{ top: ctxMenu.y + 'px', left: ctxMenu.x + 'px' }" @click.stop>
       <button class="xterm-ctx-btn" @click="copySelection" :disabled="!hasSelection">📋 Copiar</button>
     </div>
@@ -17,12 +21,24 @@
 </template>
 
 <script>
-import { ref, onMounted, onUnmounted, nextTick } from 'vue'
+import { ref, watch, onMounted, onUnmounted, nextTick } from 'vue'
 import { Terminal } from '@xterm/xterm'
 import { FitAddon } from '@xterm/addon-fit'
 import '@xterm/xterm/css/xterm.css'
 import { useChatStore } from '../../stores/chat.js'
+import { useViewport } from '../../composables/useViewport.js'
 import { adjustContextMenuPositionRelative } from '../../utils/contextMenu.js'
+
+// Teclas que un teclado en pantalla no ofrece. `appSeq` es la variante con el cursor en modo aplicación.
+const MOBILE_KEYS = [
+  { label: 'Esc', name: 'Escape', seq: '\x1b' },
+  { label: 'Tab', name: 'Tabulador', seq: '\t' },
+  { label: 'Ctrl+C', name: 'Interrumpir', seq: '\x03' },
+  { label: '←', name: 'Flecha izquierda', seq: '\x1b[D', appSeq: '\x1bOD' },
+  { label: '↑', name: 'Flecha arriba', seq: '\x1b[A', appSeq: '\x1bOA' },
+  { label: '↓', name: 'Flecha abajo', seq: '\x1b[B', appSeq: '\x1bOB' },
+  { label: '→', name: 'Flecha derecha', seq: '\x1b[C', appSeq: '\x1bOC' },
+]
 
 const PROCESOS_API = '/api/procesos'
 const WS_PORT = import.meta.env.VITE_PROCESOS_CONSOLA_PORT || '3575'
@@ -42,6 +58,7 @@ export default {
   emits: ['close', 'terminal-ready', 'exit'],
   setup(props, { emit }) {
     const chat = useChatStore()
+    const { isMobile } = useViewport()
     const containerRef = ref(null)
     const wrapperRef = ref(null)
     const fullscreen = ref(false)
@@ -208,9 +225,50 @@ export default {
       }
     }
 
+    function sendKey(key) {
+      if (!ws || ws.readyState !== WebSocket.OPEN) {
+        console.log('[xterm] tecla descartada: WebSocket no conectado')
+        return
+      }
+      const useApp = key.appSeq && terminal && terminal.modes.applicationCursorKeysMode
+      ws.send(JSON.stringify({ type: 'input', data: useApp ? key.appSeq : key.seq }))
+    }
+
+    // En móvil la pantalla completa sigue al viewport visible, que el teclado en pantalla reduce.
+    function applyVisibleViewport() {
+      const el = wrapperRef.value
+      const vv = window.visualViewport
+      if (!el || !vv) return
+      el.style.top = vv.offsetTop + 'px'
+      el.style.left = vv.offsetLeft + 'px'
+      el.style.width = vv.width + 'px'
+      el.style.height = vv.height + 'px'
+    }
+
+    function onVisualViewportChange(event) {
+      if (!isMobile.value) return
+      const el = wrapperRef.value
+      if (!el) return
+      if (fullscreen.value) {
+        applyVisibleViewport()
+      } else if (event.type === 'resize' && el.contains(document.activeElement)) {
+        el.scrollIntoView({ block: 'end' })
+      }
+      fitTerminal()
+      if (terminal && el.contains(document.activeElement)) terminal.scrollToBottom()
+    }
+
     function enterFullscreen() {
       const el = wrapperRef.value
       if (!el) return
+      if (isMobile.value) {
+        el.style.position = 'fixed'
+        el.style.zIndex = 1055
+        el.style.margin = '0'
+        el.style.borderRadius = '0'
+        applyVisibleViewport()
+        return
+      }
       const chatRoot = el.closest('.d-flex.flex-column.h-100')
       if (!chatRoot) return
       const rect = chatRoot.getBoundingClientRect()
@@ -260,6 +318,17 @@ export default {
       }
       nextTick(() => fitTerminal())
     }
+
+    // Al rotar entre móvil y desktop la pantalla completa se recalcula con las reglas del nuevo modo.
+    watch(isMobile, () => {
+      if (!fullscreen.value) {
+        nextTick(() => fitTerminal())
+        return
+      }
+      exitFullscreen()
+      enterFullscreen()
+      nextTick(() => fitTerminal())
+    })
 
     async function disconnect() {
       closingIntentionally = true
@@ -399,6 +468,11 @@ export default {
         }
       })
 
+      if (window.visualViewport) {
+        window.visualViewport.addEventListener('resize', onVisualViewportChange)
+        window.visualViewport.addEventListener('scroll', onVisualViewportChange)
+      }
+
       await nextTick()
       fitTerminal()
 
@@ -422,6 +496,10 @@ export default {
         document.removeEventListener('click', ctxCloseHandler)
         ctxCloseHandler = null
       }
+      if (window.visualViewport) {
+        window.visualViewport.removeEventListener('resize', onVisualViewportChange)
+        window.visualViewport.removeEventListener('scroll', onVisualViewportChange)
+      }
       if (resizeObserver) {
         resizeObserver.disconnect()
       }
@@ -438,7 +516,7 @@ export default {
       }
     })
 
-    return { containerRef, wrapperRef, fullscreen, ctxMenu, menuRef, hasSelection, toggleFullscreen, disconnect, onContextMenu, copySelection }
+    return { isMobile, MOBILE_KEYS, sendKey, containerRef, wrapperRef, fullscreen, ctxMenu, menuRef, hasSelection, toggleFullscreen, disconnect, onContextMenu, copySelection }
   },
 }
 </script>
@@ -467,7 +545,7 @@ export default {
 .toolbar-title {
   color: #8b949e;
   font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
-  font-size: 0.75rem;
+  font-size: var(--fs-xs);
   flex: 1;
 }
 
@@ -494,7 +572,7 @@ export default {
 }
 
 .xterm-container {
-  height: 400px;
+  height: clamp(240px, 45vh, 560px);
   padding: 0;
   background: #0d1117;
 }
@@ -509,6 +587,29 @@ export default {
   flex: 1;
   height: 100%;
   min-height: 0;
+}
+
+.xterm-wrapper.xterm-mobile {
+  flex-shrink: 0;
+}
+.xterm-wrapper.xterm-mobile:not(.xterm-fullscreen) .xterm-container {
+  height: 50vh;
+  height: 50dvh;
+}
+.xterm-wrapper.xterm-mobile.xterm-fullscreen {
+  padding-top: env(safe-area-inset-top);
+}
+.xterm-keys {
+  display: flex;
+  flex-shrink: 0;
+  gap: 4px;
+  padding: 4px;
+  overflow-x: auto;
+  background: #161b22;
+  border-top: 1px solid #30363d;
+}
+.xterm-keys .toolbar-btn {
+  flex: 1 0 auto;
 }
 
 .xterm-container :deep(.xterm) {
@@ -532,7 +633,7 @@ export default {
   background: none;
   border: none;
   color: #e6edf3;
-  font-size: 0.75rem;
+  font-size: var(--fs-xs);
   padding: 6px 12px;
   cursor: pointer;
   text-align: left;

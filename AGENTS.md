@@ -15,6 +15,7 @@ Todos deben mantenerse actualizados con cada cambio significativo.
 - **Backend:** Node.js + Express + Knex + better-sqlite3 + SQLite — JavaScript puro (NO TypeScript)
 - **Frontend:** Vue 3 + Vite + Bootstrap 5 — JavaScript puro (NO TypeScript)
 - **Paneles/tabs:** `vue-greenborn-panels` (npm) — `TabBar`/`TabPanel` + `useTabController`/`usePanelRegistry`/`useLayoutState`. Los paneles `SidebarRight.vue`, `SidebarChat.vue` y `DevInstancePanel.vue` usan este paquete; el CSS se importa una vez en `frontend/src/main.js` (`vue-greenborn-panels/style.css`)
+- **Grafo de Git:** paquetes `@greenborn/express-greenborn-git-graph` (ruta `git-log-structured`) y `@greenborn/vue-greenborn-git-graph` (tab Repositorio), fuente en `opencode_dev/greenborn_1/`. Mientras no estén en npm se referencian con `file:`; tras cambiarlos: `npm run build` (front) y `npm install --install-links <ruta>` en el consumidor
 - **Comunicación:** HTTP REST + SSE streaming + WebSocket (api_memoria vía ws)
 - **Autenticación:** Sesiones con cookies (api_memoria — sesiones almacenadas en servicio de memoria centralizado)
 - **Agente chat:** DeepSeek API con streaming (thinking + respuesta en vivo)

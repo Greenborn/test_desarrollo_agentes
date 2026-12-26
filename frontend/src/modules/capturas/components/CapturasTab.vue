@@ -8,7 +8,7 @@
   <div v-else-if="!hasBrowserSession" class="d-flex flex-column align-items-center justify-content-center flex-grow-1 text-secondary small px-3 text-center">
     <span>No hay sesión de navegador Playwright activa.<br>Use <code>/navegador_iniciar</code> primero.</span>
   </div>
-  <div v-else class="d-flex flex-column flex-grow-1 overflow-hidden" style="min-height: 0;">
+  <div v-else ref="panelRef" class="d-flex flex-column flex-grow-1 overflow-hidden" style="min-height: 0;">
     <div class="capturas-filter d-flex align-items-center px-2 py-1 flex-shrink-0 gap-2" style="border-bottom: 1px solid #374151;">
       <label class="d-flex align-items-center gap-2 small" style="cursor: pointer; font-size: 0.7rem; color: #cbd5e1;">
         <input type="checkbox" v-model="filtrarPorSesion" class="form-check-input m-0" style="cursor: pointer; width: 14px; height: 14px;" />
@@ -20,7 +20,7 @@
       <span>Cargando capturas…</span>
     </div>
     <div v-else class="capturas-container d-flex flex-grow-1 overflow-hidden" style="min-height: 0;">
-      <div class="capturas-list flex-shrink-0 overflow-y-auto" :style="{ width: effectiveCapturasListWidth + 'px' }">
+      <div v-show="!showMobilePreview" ref="listRef" class="capturas-list overflow-y-auto" :class="isCompact ? 'flex-grow-1 min-width-0 px-1' : 'flex-shrink-0'" :style="isCompact ? null : { width: effectiveCapturasListWidth + 'px' }">
         <div v-if="capturas.length === 0" class="d-flex align-items-center justify-content-center text-secondary small px-3 py-4 text-center">
           <span>Sin capturas de pantalla</span>
         </div>
@@ -33,21 +33,27 @@
             <div class="captura-nombre text-truncate small">{{ c.nombre_original }}</div>
             <div class="captura-fecha text-muted" style="font-size: 0.6rem;">{{ formatDate(c.created_at) }}</div>
           </div>
-          <div class="captura-actions d-flex flex-column gap-1 ms-1 flex-shrink-0">
+          <div class="captura-actions d-flex gap-1 ms-1 flex-shrink-0" :class="isCompact ? 'flex-row' : 'flex-column'">
             <button class="captura-detail-btn" title="Ver detalles" @click.stop="verDetallesCaptura(c)">🔍</button>
             <a :href="`/api/archivos/${c.id}/download`" download :title="`Descargar ${c.nombre_original}`" class="captura-download-btn" @click.stop>⬇</a>
             <button class="captura-delete-btn" title="Eliminar captura" @click.stop="eliminarCaptura(c)">✕</button>
           </div>
         </div>
       </div>
-      <div class="capturas-splitter" @mousedown.prevent="onCapturasSplitStart"></div>
-      <div v-if="capturaSeleccionada" class="captura-preview flex-grow-1 d-flex flex-column align-items-center justify-content-start overflow-auto p-2">
+      <div v-if="!isCompact" class="capturas-splitter drag-handle drag-handle-col" @pointerdown="onCapturasSplitStart"></div>
+      <div v-if="capturaSeleccionada" class="captura-preview flex-grow-1 min-width-0 d-flex flex-column align-items-center justify-content-start overflow-auto p-2">
+        <div v-if="isCompact" class="captura-preview-bar d-flex align-items-center gap-2 w-100 mb-2 flex-shrink-0">
+          <button type="button" class="btn btn-sm btn-outline-argentina" @click="volverALista">← Volver</button>
+          <button type="button" class="btn btn-sm btn-outline-secondary ms-auto" aria-label="Ver detalles" @click="verDetallesCaptura(capturaSeleccionada)">🔍</button>
+          <a class="btn btn-sm btn-outline-secondary" aria-label="Descargar" :href="`/api/archivos/${capturaSeleccionada.id}/download`" download>⬇</a>
+          <button type="button" class="btn btn-sm btn-outline-danger" aria-label="Eliminar captura" @click="eliminarCaptura(capturaSeleccionada)">✕</button>
+        </div>
         <img :src="`/api/archivos/${capturaSeleccionada.id}/download`" class="img-fluid rounded" style="max-width: 100%;" />
         <div class="captura-preview-info text-center mt-2 small">
           <div class="text-light">{{ capturaSeleccionada.nombre_original }}</div>
           <div class="text-muted">{{ (capturaSeleccionada.tamano / 1024).toFixed(1) }} KB — {{ formatDate(capturaSeleccionada.created_at) }}</div>
         </div>
-        <div class="captura-toolbar mt-2 pt-2 border-top border-secondary w-100 d-flex align-items-center justify-content-center gap-1 small text-muted">
+        <div v-if="!isCompact" class="captura-toolbar mt-2 pt-2 border-top border-secondary w-100 d-flex align-items-center justify-content-center gap-1 small text-muted">
           <button class="toolbar-btn disabled" title="Recortar" disabled>✂</button>
           <button class="toolbar-btn disabled" title="Rotar" disabled>🔄</button>
           <button class="toolbar-btn disabled" title="Anotar" disabled>✏</button>
@@ -56,7 +62,7 @@
           <span style="font-size: 0.6rem; opacity: 0.6;">🔧 En construcción</span>
         </div>
       </div>
-      <div v-else class="captura-preview flex-grow-1 d-flex align-items-center justify-content-center text-secondary small px-3 text-center">
+      <div v-else-if="!isCompact" class="captura-preview flex-grow-1 d-flex align-items-center justify-content-center text-secondary small px-3 text-center">
         <span>Seleccione una captura para previsualizar</span>
       </div>
     </div>
@@ -64,7 +70,7 @@
 </template>
 
 <script>
-import { watch, ref, computed, onMounted } from 'vue'
+import { watch, ref, computed, nextTick, onMounted } from 'vue'
 import { storeToRefs } from 'pinia'
 import { useChatStore } from '../../../stores/chat.js'
 import { useUiStore } from '../../../stores/ui.js'
@@ -73,19 +79,22 @@ import { useBrowserStore } from '../../../stores/browser.js'
 import { useCommandRegistry } from '../../../composables/useCommandRegistry.js'
 import { settingSet, settingGet } from '../../../services/settingService.js'
 import CapturaDetailModal from '../../../components/modals/CapturaDetailModal.vue'
+import { useDragResize } from '../../../composables/useDragResize.js'
+import { useCompactPanel } from '../../../composables/useCompactPanel.js'
 
 export default {
   setup() {
     const ui = useUiStore()
     const chat = useChatStore()
+    const { panelRef, isCompact } = useCompactPanel(420)
     const { mostrar_modal } = useModal()
     const browser = useBrowserStore()
     const { find } = useCommandRegistry()
     const { activeSessionId, sessions } = storeToRefs(chat)
-    const { centralPanelCollapsed, sidebarCollapsed } = storeToRefs(ui)
+    const { centralPanelHidden, sidebarHidden } = storeToRefs(ui)
     const { hasBrowserSession } = storeToRefs(browser)
 
-    const isFullWidth = computed(() => centralPanelCollapsed.value && sidebarCollapsed.value)
+    const isFullWidth = computed(() => centralPanelHidden.value && sidebarHidden.value)
 
     const activeSession = computed(() => {
       return sessions.value.find(s => Number(s.id) === Number(activeSessionId.value)) || null
@@ -163,12 +172,28 @@ export default {
       }
     }
 
+    // En móvil se muestra la lista o la vista previa, nunca las dos.
+    const listRef = ref(null)
+    const showMobilePreview = computed(() => isCompact.value && capturaSeleccionada.value !== null)
+    let listScrollTop = 0
+
     function seleccionarCaptura(c) {
+      if (listRef.value) listScrollTop = listRef.value.scrollTop
       capturaSeleccionada.value = c
     }
 
+    function volverALista() {
+      capturaSeleccionada.value = null
+    }
+
+    watch(showMobilePreview, async (shown) => {
+      if (shown) return
+      await nextTick()
+      if (listRef.value) listRef.value.scrollTop = listScrollTop
+    })
+
     function verDetallesCaptura(c) {
-      mostrar_modal(CapturaDetailModal, c.nombre_original, { captura: c }, { size: 'full' })
+      mostrar_modal(CapturaDetailModal, c.nombre_original, { captura: c }, { size: 'full', styles: { height: '92vh' } })
     }
 
     async function eliminarCaptura(c) {
@@ -210,13 +235,16 @@ export default {
       }
     }
 
-    function onCapturasSplitStart(e) {
-      const startX = e.clientX
-      const startWidth = capturasListWidth.value
-      const startWidthFull = capturasListWidthFull.value
-      const container = e.target.closest('.capturas-container')
-
-      function onMouseMove(e) {
+    let startX, startWidth, startWidthFull, container
+    const onCapturasSplitStart = useDragResize({
+      cursor: 'col-resize',
+      onStart(e) {
+        startX = e.clientX
+        startWidth = capturasListWidth.value
+        startWidthFull = capturasListWidthFull.value
+        container = e.target.closest('.capturas-container')
+      },
+      onMove(e) {
         const delta = e.clientX - startX
         const containerWidth = container ? container.getBoundingClientRect().width : 400
         const minWidth = 80
@@ -226,21 +254,11 @@ export default {
         } else {
           capturasListWidth.value = Math.max(minWidth, Math.min(maxWidth, startWidth + delta))
         }
-      }
-
-      function onMouseUp() {
-        document.removeEventListener('mousemove', onMouseMove)
-        document.removeEventListener('mouseup', onMouseUp)
-        document.body.style.cursor = ''
-        document.body.style.userSelect = ''
+      },
+      onEnd() {
         saveCapturasListWidth()
-      }
-
-      document.addEventListener('mousemove', onMouseMove)
-      document.addEventListener('mouseup', onMouseUp)
-      document.body.style.cursor = 'col-resize'
-      document.body.style.userSelect = 'none'
-    }
+      },
+    })
 
     watch(proyectoId, (newId) => {
       if (!newId) {
@@ -269,6 +287,11 @@ export default {
     })
 
     return {
+      panelRef,
+      isCompact,
+      listRef,
+      showMobilePreview,
+      volverALista,
       activeSession,
       proyectoId,
       hasBrowserSession,
@@ -313,6 +336,16 @@ export default {
 .captura-actions {
   display: none;
 }
+@media (pointer: coarse) {
+  .captura-detail-btn, .captura-download-btn, .captura-delete-btn {
+    min-width: 44px;
+    min-height: 44px;
+    font-size: 0.875rem;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+  }
+}
 .captura-detail-btn, .captura-download-btn, .captura-delete-btn {
   background: none;
   border: none;
@@ -322,7 +355,7 @@ export default {
   border-radius: 3px;
   line-height: 1.2;
   text-decoration: none;
-  color: #6b7280;
+  color: #9ca3af;
   transition: color 0.15s, background 0.15s;
 }
 .captura-detail-btn:hover {
@@ -359,7 +392,7 @@ export default {
 .toolbar-btn {
   background: none;
   border: 1px solid transparent;
-  color: #6b7280;
+  color: #9ca3af;
   font-size: 0.8rem;
   cursor: pointer;
   padding: 2px 6px;

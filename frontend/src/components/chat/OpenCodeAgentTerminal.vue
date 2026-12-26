@@ -3,11 +3,11 @@
     <div class="d-flex align-items-center px-2 py-1" style="background: #161b22; border-bottom: 1px solid #30363d;">
       <span class="small text-muted">OpenCode Agent — Terminal</span>
       <div class="ms-auto d-flex gap-1">
-        <button class="btn btn-sm btn-outline-secondary py-0 px-1" style="font-size: 0.6rem;" @click="$emit('clear')" title="Limpiar terminal">🗑</button>
-        <button class="btn btn-sm btn-outline-secondary py-0 px-1" style="font-size: 0.6rem;" @click="$emit('close')" title="Cerrar terminal">✕</button>
+        <button class="btn btn-sm btn-outline-secondary py-0 px-1" style="font-size: var(--fs-xs);" @click="$emit('clear')" title="Limpiar terminal">🗑</button>
+        <button class="btn btn-sm btn-outline-secondary py-0 px-1" style="font-size: var(--fs-xs);" @click="$emit('close')" title="Cerrar terminal">✕</button>
       </div>
     </div>
-    <div ref="terminalBody" class="oc-terminal-body flex-grow-1 overflow-y-auto p-2 small font-monospace" style="min-height: 400px; max-height: 600px; line-height: 1.4; white-space: pre-wrap; word-break: break-word; color: #e6edf3; background: #0d1117;">
+    <div ref="terminalBody" class="oc-terminal-body flex-grow-1 overflow-y-auto p-2 small font-monospace" style="line-height: 1.4; white-space: pre-wrap; word-break: break-word; color: #e6edf3; background: #0d1117;">
       <div v-if="!content" class="text-muted" style="font-style: italic;">Esperando salida del agente...</div>
       <span v-for="(seg, i) in parsedLines" :key="i" :style="seg.style">{{ seg.text }}</span>
     </div>
@@ -84,7 +84,20 @@ export default {
 
 <style scoped>
 .oc-agent-terminal {
-  flex-shrink: 0;
+  /* Se encoge para no desplazar la conversación; el mínimo es cabecera más cuerpo. */
+  flex: 0 1 auto;
+  min-height: 190px;
+}
+.oc-terminal-body {
+  min-height: 160px;
+  max-height: 45vh;
+}
+@media (max-width: 767.98px), (max-height: 500px) and (pointer: coarse) {
+  .oc-terminal-body {
+    min-height: 160px;
+    max-height: 40vh;
+    max-height: 40dvh;
+  }
 }
 .oc-terminal-body::-webkit-scrollbar {
   width: 6px;

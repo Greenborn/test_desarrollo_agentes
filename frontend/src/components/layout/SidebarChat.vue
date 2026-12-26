@@ -1,7 +1,11 @@
 <template>
+  <div v-if="isMobile && !sidebarHidden" class="mobile-backdrop mobile-backdrop-fixed" @click="closeMobilePanel"></div>
   <div
+    ref="rootRef"
     class="sidebar-chat d-flex flex-column h-100 bg-dark"
-    :class="{ collapsed: sidebarCollapsed, transitioning: sidebarTransitioning }"
+    :class="isMobile
+      ? { 'mobile-drawer': true, open: !sidebarHidden }
+      : { collapsed: sidebarHidden, transitioning: sidebarTransitioning }"
     :style="sidebarStyle"
   >
     <TabBar
@@ -44,7 +48,7 @@
           </div>
           <div class="d-flex flex-column flex-grow-1 min-width-0">
             <span class="text-truncate">{{ s.title }}</span>
-            <span class="text-muted" style="font-size: 0.6rem; line-height: 1.2;">{{ formatDate(s.updated_at) }}</span>
+            <span class="text-muted" style="font-size: var(--fs-xs); line-height: 1.2;">{{ formatDate(s.updated_at) }}</span>
           </div>
           <div class="d-flex flex-column gap-1">
             <span v-if="showWorkspaceBadges && workspaceMap[s.workspace_id]"
@@ -62,9 +66,16 @@
           >&#128451;</span>
           <span
             class="delete-btn"
-            @click.stop="chat.deleteSession(s.id)"
+            @click.stop="confirmarEliminarSesion(s)"
             title="Eliminar conversación"
           >&times;</span>
+          <span
+            class="row-menu-btn"
+            role="button"
+            aria-label="Acciones de la conversación"
+            title="Acciones"
+            @click.stop="onRowMenuClick($event, s)"
+          >&#8942;</span>
         </button>
       </div>
     </div>
@@ -93,7 +104,7 @@
             </div>
             <div class="d-flex flex-column flex-grow-1 min-width-0">
               <span class="text-truncate">{{ s.title }}</span>
-              <span class="text-muted" style="font-size: 0.6rem; line-height: 1.2;">{{ formatDate(s.updated_at) }}</span>
+              <span class="text-muted" style="font-size: var(--fs-xs); line-height: 1.2;">{{ formatDate(s.updated_at) }}</span>
             </div>
             <div class="d-flex flex-column gap-1">
               <span v-if="showWorkspaceBadges && workspaceMap[s.workspace_id]"
@@ -111,21 +122,29 @@
             >&#128194;</span>
             <span
               class="delete-btn"
-              @click.stop="chat.deleteSession(s.id)"
+              @click.stop="confirmarEliminarSesion(s)"
               title="Eliminar conversación"
             >&times;</span>
+            <span
+              class="row-menu-btn"
+              role="button"
+              aria-label="Acciones de la conversación"
+              title="Acciones"
+              @click.stop="onRowMenuClick($event, s)"
+            >&#8942;</span>
           </button>
         </div>
       </div>
     </div>
     <ServiciosPanel v-if="tab === 'servicios'" class="flex-grow-1" style="min-height: 0;" />
     <component :is="activeRegistryChatComponent" v-if="activeRegistryChatComponent" class="flex-grow-1" style="min-height: 0;" />
-    <div class="sidebar-resize-handle" @mousedown.prevent="onResizeStart">
+    <div v-if="!isMobile && !isTablet" class="sidebar-resize-handle drag-handle drag-handle-col" @pointerdown="onResizeStart">
       <div class="sidebar-resize-handle-bar"></div>
     </div>
   </div>
-  <!-- Floating session nav bar -->
-  <div v-if="sessionNavEnabled && filteredSessions.length" class="session-nav-bar">
+  <!-- Barra de sesiones: se teletransporta a la última fila del dashboard para restar alto en vez de tapar. -->
+  <Teleport defer to="#session-nav-slot">
+  <div v-if="sessionNavEnabled && filteredSessions.length && !mobilePanel" class="session-nav-bar">
     <button
       v-for="s in filteredSessions"
       :key="s.id"
@@ -141,6 +160,7 @@
         </div>
     </button>
   </div>
+  </Teleport>
     <div v-if="ctxMenu.show" class="context-menu-backdrop" @click="closeSessionCtxMenu" @contextmenu.prevent="closeSessionCtxMenu"></div>
     <div v-if="ctxMenu.show" ref="menuRef" class="context-menu" :style="{ left: ctxMenu.x + 'px', top: ctxMenu.y + 'px' }" @click.stop>
     <div v-if="tab === 'chats'" class="context-menu-item" @click="archiveFromCtxMenu">&#128451; Archivar</div>
@@ -166,19 +186,30 @@ import { contrastTextColor } from '../../utils/color.js'
 import { copyToClipboard } from '../../utils/clipboard.js'
 import ServiciosPanel from '../services/ServiciosPanel.vue'
 import { useModuleRegistry } from '../../composables/useModuleRegistry.js'
+import { useTabBarScroll } from '../../composables/useTabBarScroll.js'
+import { useViewport } from '../../composables/useViewport.js'
 import { adjustContextMenuPosition } from '../../utils/contextMenu.js'
+import { useDragResize } from '../../composables/useDragResize.js'
 
 export default {
   components: { ServiciosPanel, TabBar },
   setup() {
+    const rootRef = ref(null)
+    useTabBarScroll(rootRef)
+
     const chat = useChatStore()
     const cmd = useCommandStore()
     const ui = useUiStore()
     const settings = useSettingsStore()
     const ws = useWorkspaceStore()
-    const { mostrar_alerta } = useModal()
+    const { mostrar_alerta, mostrar_confirm } = useModal()
     const { sessions, archivedSessions, activeSessionId, creating, sessionStatus, pendingNotifications } = storeToRefs(chat)
-    const { sidebarCollapsed, sidebarWidth, centralPanelCollapsed, sidebarWidthPct, rightPanelCollapsed, sidebarChatTabOrder } = storeToRefs(ui)
+    const { sidebarWidth, sidebarHidden, effectiveSidebarWidth, centralPanelHidden, sidebarWidthPct, rightPanelHidden, sidebarChatTabOrder, mobilePanel } = storeToRefs(ui)
+    const { isMobile, isTablet } = useViewport()
+
+    function closeMobilePanel() {
+      mobilePanel.value = null
+    }
     const { redmineUrl } = storeToRefs(settings)
     const { workspaces, selectedIds } = storeToRefs(ws)
     const { sidebarChatTabs } = useModuleRegistry()
@@ -267,6 +298,12 @@ export default {
       })
     }
 
+    // Botón «⋮» (táctil): abre el mismo menú contextual junto al botón.
+    function onRowMenuClick(e, session) {
+      const rect = e.currentTarget.getBoundingClientRect()
+      onSessionContextMenu({ clientX: rect.right, clientY: rect.bottom }, session)
+    }
+
     function closeSessionCtxMenu() {
       ctxMenu.show = false
       ctxMenu.session = null
@@ -297,10 +334,21 @@ export default {
       }
     }
 
+    function confirmarEliminarSesion(session) {
+      const nombre = session.title ? session.title : `Sesión #${session.id}`
+      mostrar_confirm({
+        title: 'Eliminar conversación',
+        text: `Se eliminará "${nombre}".\n¿Continuar?`,
+        texto_plano: true,
+        severity_confirmar: 'danger',
+        confirmar_accion: () => chat.deleteSession(session.id),
+      })
+    }
+
     function deleteFromCtxMenu() {
       const session = ctxMenu.session
       closeSessionCtxMenu()
-      if (session) chat.deleteSession(session.id)
+      if (session) confirmarEliminarSesion(session)
     }
 
     function copyPathFromCtxMenu() {
@@ -348,14 +396,16 @@ export default {
     let transitionTimer = null
 
     const sidebarStyle = computed(() => {
-      if (sidebarCollapsed.value) return {}
-      if (centralPanelCollapsed.value) {
-        if (rightPanelCollapsed.value) {
+      // En móvil el ancho lo define el cajón: se ignora el guardado.
+      if (isMobile.value || sidebarHidden.value) return {}
+      if (centralPanelHidden.value) {
+        // En tablet el panel derecho es una capa: no ocupa ancho.
+        if (rightPanelHidden.value || isTablet.value) {
           return { flex: '1 1 100%', minWidth: '5vw' }
         }
         return { flex: `0 0 ${sidebarWidthPct.value}%`, minWidth: '5vw' }
       }
-      return { width: sidebarWidth.value + 'px', minWidth: sidebarWidth.value + 'px' }
+      return { width: effectiveSidebarWidth.value + 'px', minWidth: effectiveSidebarWidth.value + 'px' }
     })
 
     const filteredSessions = computed(() => sessions.value)
@@ -392,6 +442,8 @@ export default {
       const s = chat.sessions.find((s) => s.id === id) || chat.archivedSessions.find((s) => s.id === id)
       if (s && s.cwd) cmd.currentDir = s.cwd
       chat.loadMessages(id)
+      // También al volver a elegir la sesión activa.
+      closeMobilePanel()
       ctl.activeTab.value = s?.prefs?.sidebarChatTab || 'chats'
     }
 
@@ -411,37 +463,32 @@ export default {
       return sessionStatus.value[id] || 'idle'
     }
 
-    function onResizeStart(e) {
-      sidebarTransitioning.value = false
-      const resizeHandle = e.currentTarget
-
-      function onMouseMove(e) {
+    let resizeHandle
+    const onResizeStart = useDragResize({
+      cursor: 'col-resize',
+      onStart(e) {
+        // En móvil no se redimensiona: no debe alterarse el tamaño guardado.
+        if (ui.mobilePanel) return false
+        sidebarTransitioning.value = false
+        resizeHandle = e.currentTarget
+      },
+      onMove(e) {
         if (ui.centralPanelCollapsed) {
           const container = resizeHandle.closest('.sidebar-chat')?.parentElement
           const containerWidth = container ? container.getBoundingClientRect().width : window.innerWidth
           const pct = (e.clientX / containerWidth) * 100
           ui.setSidebarWidthPct(pct)
         } else {
-          const maxAllowed = Math.max(window.innerWidth * 0.05, window.innerWidth - (ui.rightPanelCollapsed ? 0 : ui.rightPanelWidth) - window.innerWidth * 0.05)
-          sidebarWidth.value = Math.max(window.innerWidth * 0.05, Math.min(maxAllowed, e.clientX))
+          const { min, max } = ui.sidebarLimits
+          sidebarWidth.value = Math.max(min, Math.min(max, e.clientX))
         }
-      }
-
-      function onMouseUp() {
-        document.removeEventListener('mousemove', onMouseMove)
-        document.removeEventListener('mouseup', onMouseUp)
-        document.body.style.cursor = ''
-        document.body.style.userSelect = ''
+      },
+      onEnd() {
         ui.saveLayoutPrefs()
-      }
+      },
+    })
 
-      document.addEventListener('mousemove', onMouseMove)
-      document.addEventListener('mouseup', onMouseUp)
-      document.body.style.cursor = 'col-resize'
-      document.body.style.userSelect = 'none'
-    }
-
-    watch(sidebarCollapsed, () => {
+    watch(sidebarHidden, () => {
       if (transitionTimer) clearTimeout(transitionTimer)
       sidebarTransitioning.value = true
       transitionTimer = setTimeout(() => {
@@ -459,6 +506,11 @@ export default {
     }
 
     return {
+      rootRef,
+      isMobile,
+      isTablet,
+      mobilePanel,
+      closeMobilePanel,
       tab,
       selectChatTab,
       chat,
@@ -467,8 +519,7 @@ export default {
       activeSessionId,
       creating,
       pendingNotifications,
-      sidebarCollapsed,
-      sidebarWidth,
+      sidebarHidden,
       sidebarTransitioning,
       sidebarStyle,
       sessionTooltip,
@@ -489,12 +540,14 @@ export default {
       ctxMenu,
       menuRef,
       onSessionContextMenu,
+      onRowMenuClick,
       closeSessionCtxMenu,
       archiveFromCtxMenu,
       unarchiveFromCtxMenu,
       cloneFromCtxMenu,
       copyPathFromCtxMenu,
       deleteFromCtxMenu,
+      confirmarEliminarSesion,
       sessionNavEnabled,
       ctl,
       activeRegistryChatComponent,
@@ -512,8 +565,8 @@ export default {
 .tab-btn {
   background: none;
   border: none;
-  color: #6b7280;
-  font-size: 0.75rem;
+  color: #9ca3af;
+  font-size: var(--fs-xs);
   padding: 4px 10px;
   cursor: pointer;
   border-bottom: 2px solid transparent;
@@ -548,6 +601,25 @@ export default {
   padding: 0;
   border: none;
   overflow: hidden;
+}
+.sidebar-chat.mobile-drawer {
+  position: fixed;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  width: min(85vw, 320px);
+  z-index: 1035;
+  padding-top: calc(8px + env(safe-area-inset-top));
+  padding-bottom: calc(8px + env(safe-area-inset-bottom));
+  padding-left: calc(8px + env(safe-area-inset-left));
+  background: #1a1a2e;
+  transform: translateX(-100%);
+  visibility: hidden;
+  transition: transform 0.25s ease, visibility 0.25s;
+}
+.sidebar-chat.mobile-drawer.open {
+  transform: none;
+  visibility: visible;
 }
 .sidebar-resize-handle {
   position: absolute;
@@ -625,25 +697,14 @@ export default {
 .list-group-item:hover .unarchive-btn {
   display: inline;
 }
-.btn-argentina {
-  background-color: #75AADB;
-  color: #fff;
-  border: 1px solid #75AADB;
-}
-.btn-argentina:hover {
-  background-color: #5a8fc0;
-  color: #fff;
-}
-.btn-argentina:disabled {
-  opacity: 0.6;
-}
 .session-icon {
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  width: 32px;
+  min-width: 32px;
   height: 32px;
+  padding: 0 2px;
   border-radius: 6px;
   flex-shrink: 0;
   margin-right: 8px;
@@ -710,7 +771,7 @@ export default {
   box-shadow: 0 0 10px 2px #00d4ff;
 }
 .session-icon-ticket {
-  font-size: 9px;
+  font-size: var(--fs-badge);
   font-weight: 700;
   line-height: 1;
   text-decoration: none;
@@ -739,7 +800,10 @@ export default {
 }
 .workspace-badge {
   display: inline-block;
-  font-size: 9px;
+  max-width: 72px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-size: var(--fs-badge);
   font-weight: 600;
   border-radius: 3px;
   padding: 0 5px;
@@ -750,7 +814,10 @@ export default {
 }
 .project-badge {
   display: inline-block;
-  font-size: 9px;
+  max-width: 72px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-size: var(--fs-badge);
   font-weight: 600;
   border-radius: 3px;
   padding: 0 5px;
@@ -824,14 +891,10 @@ export default {
 }
 
 .session-nav-bar {
-  position: fixed;
-  bottom: 0;
-  left: 0;
-  right: 0;
-  z-index: 1050;
   display: flex;
   align-items: center;
-  justify-content: center;
+  /* flex-start + márgenes automáticos: centra si entra y no deja elementos inaccesibles si desborda. */
+  justify-content: flex-start;
   gap: 4px;
   padding: 6px 12px;
   background: rgba(17, 24, 39, 0.92);
@@ -841,7 +904,7 @@ export default {
 }
 .session-nav-btn {
   flex-shrink: 0;
-  width: 36px;
+  min-width: 36px;
   height: 36px;
   border-radius: 6px;
   border: 1px solid #374151;
@@ -852,6 +915,12 @@ export default {
   justify-content: center;
   transition: border-color 0.15s;
   padding: 0;
+}
+.session-nav-btn:first-child {
+  margin-left: auto;
+}
+.session-nav-btn:last-child {
+  margin-right: auto;
 }
 .session-nav-btn:hover {
   border-color: #75AADB;
@@ -864,13 +933,14 @@ export default {
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  width: 28px;
+  min-width: 28px;
   height: 28px;
+  padding: 0 2px;
   border-radius: 4px;
   gap: 1px;
 }
 .session-nav-ticket {
-  font-size: 7px;
+  font-size: var(--fs-badge);
   font-weight: 700;
   line-height: 1;
   text-decoration: none;
@@ -971,5 +1041,53 @@ export default {
   height: 1px;
   background: #374151;
   margin: 4px 0;
+}
+.row-menu-btn {
+  display: none;
+}
+/* Táctil: no depende del hover, las acciones se abren con «⋮». */
+@media (pointer: coarse) {
+  .list-group-item .archive-btn,
+  .list-group-item .unarchive-btn,
+  .list-group-item .delete-btn {
+    display: none;
+  }
+  .row-menu-btn {
+    display: flex;
+    flex-shrink: 0;
+    align-items: center;
+    justify-content: center;
+    width: 44px;
+    height: 44px;
+    margin: -4px -4px -4px 4px;
+    font-size: 1.3rem;
+    color: #9ca3af;
+    cursor: pointer;
+  }
+  .context-menu-item {
+    display: flex;
+    align-items: center;
+    min-height: 44px;
+  }
+}
+@media (pointer: coarse) {
+  .session-nav-toggle {
+    width: 44px;
+    height: 44px;
+  }
+  /* El interruptor mantiene su tamaño visible, centrado en el área táctil. */
+  .toggle-slider {
+    inset: 13px 6px;
+  }
+  .session-nav-btn {
+    min-width: 44px;
+    height: 44px;
+  }
+}
+@media (max-height: 500px) and (pointer: coarse) {
+  .session-nav-bar {
+    padding-top: 2px;
+    padding-bottom: 2px;
+  }
 }
 </style>

@@ -212,7 +212,7 @@ export default {
 }
 .console-location {
   font-size: 0.62rem;
-  color: #6b7280;
+  color: #9ca3af;
   margin-top: 2px;
   word-break: break-all;
 }
@@ -227,7 +227,7 @@ export default {
 .filter-chip {
   background: none;
   border: 1px solid #374151;
-  color: #6b7280;
+  color: #9ca3af;
   font-size: 0.6rem;
   padding: 1px 8px;
   border-radius: 10px;

@@ -63,7 +63,7 @@ export default {
         onApply: (improved) => {
           commentText.value = improved
         },
-      }, { size: 'full' })
+      }, { size: 'full', styles: { height: '92vh' } })
     }
 
     return { commentText, modoEnvio, confirmar, cancelar, abrirModal }
@@ -83,23 +83,5 @@ export default {
 }
 .btn-success:disabled {
   opacity: 0.5;
-}
-.btn-argentina-outline {
-  background-color: transparent;
-  color: #75AADB;
-  border: 1px solid #75AADB;
-}
-.btn-argentina-outline:hover {
-  background-color: #1a2744;
-  color: #75AADB;
-}
-.btn-outline-argentina {
-  background-color: transparent;
-  color: #75AADB;
-  border: 1px solid #75AADB;
-}
-.btn-outline-argentina:hover {
-  background-color: #1a2744;
-  color: #75AADB;
 }
 </style>

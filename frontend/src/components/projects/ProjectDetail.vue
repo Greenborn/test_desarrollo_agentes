@@ -1,10 +1,10 @@
 <template>
-  <div class="d-flex flex-column h-100 text-light p-4 overflow-y-auto" style="background: #1a2744;">
-    <div class="d-flex align-items-center mb-3">
-      <button class="btn btn-sm btn-outline-argentina me-3" @click="goBack">
+  <div class="detail-view d-flex flex-column h-100 text-light px-2 px-md-4 pb-2 pb-md-4 overflow-y-auto" style="background: #1a2744;">
+    <div class="detail-header d-flex align-items-center flex-shrink-0 pt-2 pt-md-4 mb-3">
+      <button class="btn btn-sm btn-outline-argentina flex-shrink-0 me-3" @click="goBack">
         ← Volver al chat
       </button>
-      <h5 class="mb-0">Detalle del Proyecto</h5>
+      <h5 class="mb-0 min-width-0 text-break">Detalle del Proyecto</h5>
     </div>
 
     <div class="card bg-dark border-secondary mb-3">
@@ -13,29 +13,29 @@
       </div>
       <div class="card-body">
         <div class="row">
-          <div class="col-6 mb-2">
+          <div class="col-12 col-sm-6 mb-2">
             <label class="form-label small text-secondary mb-1">ID del Proyecto</label>
-            <div class="text-light">{{ project.id }}</div>
+            <div class="text-light text-break">{{ project.id }}</div>
           </div>
-          <div class="col-6 mb-2">
+          <div class="col-12 col-sm-6 mb-2">
             <label class="form-label small text-secondary mb-1">ID Redmine</label>
-            <div class="text-light">{{ project.redmine_id ?? '(sin datos)' }}</div>
+            <div class="text-light text-break">{{ project.redmine_id ?? '(sin datos)' }}</div>
           </div>
-          <div class="col-4 mb-2">
+          <div class="col-6 col-md-4 mb-2">
             <label class="form-label small text-secondary mb-1">Estado</label>
-            <div class="text-light">{{ statusLabel(project.redmine_status) }}</div>
+            <div class="text-light text-break">{{ statusLabel(project.redmine_status) }}</div>
           </div>
-          <div class="col-4 mb-2">
+          <div class="col-6 col-md-4 mb-2">
             <label class="form-label small text-secondary mb-1">Creado en Redmine</label>
-            <div class="text-light">{{ formatDate(project.redmine_created_on) }}</div>
+            <div class="text-light text-break">{{ formatDate(project.redmine_created_on) }}</div>
           </div>
-          <div class="col-4 mb-2">
+          <div class="col-6 col-md-4 mb-2">
             <label class="form-label small text-secondary mb-1">Última actualización</label>
-            <div class="text-light">{{ formatDate(project.redmine_updated_on) }}</div>
+            <div class="text-light text-break">{{ formatDate(project.redmine_updated_on) }}</div>
           </div>
           <div class="col-12 mb-2">
             <label class="form-label small text-secondary mb-1">Proyecto padre</label>
-            <div class="text-light">
+            <div class="text-light text-break">
               <template v-if="project.redmine_parent_name">
                 {{ project.redmine_parent_name }}<br>
                 <span class="text-secondary small">ID: {{ project.redmine_parent_id }}</span>
@@ -53,7 +53,7 @@
           </div>
           <div v-if="project.url_github" class="col-12 mb-2">
             <label class="form-label small text-secondary mb-1">Repositorio GitHub</label>
-            <div class="text-light">
+            <div class="text-light text-break">
               <a :href="project.url_github" target="_blank" rel="noopener noreferrer" class="github-link">
                 {{ project.url_github }}
               </a>
@@ -61,7 +61,7 @@
           </div>
           <div class="col-12 mb-0">
             <label class="form-label small text-secondary mb-1">Descripción</label>
-            <div class="text-light">{{ project.descripcion || '(sin descripción)' }}</div>
+            <div class="text-light text-break">{{ project.descripcion || '(sin descripción)' }}</div>
           </div>
         </div>
       </div>
@@ -165,14 +165,15 @@ export default {
 </script>
 
 <style scoped>
-.btn-outline-argentina {
-  background-color: transparent;
-  color: #75AADB;
-  border: 1px solid #75AADB;
-}
-.btn-outline-argentina:hover {
-  background-color: #1a2744;
-  color: #75AADB;
+/* En móvil el encabezado con «Volver al chat» queda fijo arriba. */
+@media (max-width: 767.98px), (max-height: 500px) and (pointer: coarse) {
+  .detail-header {
+    position: sticky;
+    top: 0;
+    z-index: 2;
+    padding-bottom: 0.5rem;
+    background: #1a2744;
+  }
 }
 .github-link {
   color: #60a5fa;

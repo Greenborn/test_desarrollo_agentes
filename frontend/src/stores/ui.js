@@ -1,12 +1,45 @@
 import { defineStore } from 'pinia'
-import { ref, watch } from 'vue'
+import { ref, computed, watch } from 'vue'
 import { settingSet, settingGet } from '../services/settingService.js'
+import { useViewport } from '../composables/useViewport.js'
+
+// Desde este ancho se reserva un mínimo para el área central.
+const DESKTOP_MIN_WIDTH = 992
+const CENTRAL_MIN_WIDTH = 480
+const SIDEBAR_MIN_WIDTH = 180
+const SIDEBAR_MAX_WIDTH = 420
+const RIGHT_PANEL_MIN_WIDTH = 260
+// En tablet el lateral izquierdo se limita y el derecho se muestra como capa superpuesta.
+const TABLET_SIDEBAR_MAX_WIDTH = 240
+// Por debajo de DESKTOP_MIN_WIDTH los laterales se limitan como fracción del viewport.
+const MIN_LATERAL_RATIO = 0.05
+const MAX_LATERAL_RATIO = 0.5
+const MAX_LATERALS_SUM_RATIO = 0.9
+// Panel inferior: el máximo es una fracción del área disponible bajo la topbar.
+const MAX_BOTTOM_RATIO = 0.6
+const MIN_PANEL_HEIGHT = 120
+const DEFAULT_PANEL_RATIO = 0.28
+const DEFAULT_PANEL_MIN = 160
+const DEFAULT_PANEL_MAX = 320
+
+// Anchos iniciales de los laterales cuando no hay preferencia guardada.
+const DEFAULT_LATERAL_WIDTHS = [
+  { minViewport: 1800, left: 280, right: 480 },
+  { minViewport: 1366, left: 240, right: 340 },
+  { minViewport: 0, left: 220, right: 220 },
+]
+
+const clamp = (value, min, max) => Math.min(max, Math.max(min, value))
 
 export const useUiStore = defineStore('ui', () => {
   const sidebarCollapsed = ref(false)
-  const sidebarWidth = ref(220)
+  // null = sin preferencia guardada (distinto de un 220 elegido por el usuario).
+  const sidebarWidth = ref(null)
   const panelCollapsed = ref(false)
-  const panelHeight = ref(250)
+  // null = sin preferencia guardada: se usa un alto proporcional al viewport.
+  const panelHeight = ref(null)
+  // Alto del área bajo la topbar; lo mide DashboardView.
+  const dashboardBodyHeight = ref(null)
   const rightPanelCollapsed = ref(true)
   // Defaults globales (settings del usuario) usados cuando la sesión de chat
   // activa todavía no tiene guardado el estado desplegado/colapsado.
@@ -14,7 +47,7 @@ export const useUiStore = defineStore('ui', () => {
   const defaultRightPanelCollapsed = ref(true)
   // Sesión cuya configuración de paneles está aplicada actualmente.
   const layoutSessionId = ref(null)
-  const rightPanelWidth = ref(220)
+  const rightPanelWidth = ref(null)
   const recordingListWidth = ref(220)
   const centralPanelCollapsed = ref(false)
   const sidebarWidthPct = ref(50)
@@ -27,18 +60,108 @@ export const useUiStore = defineStore('ui', () => {
   const devPanelTabOrder = ref(null)
   const ocMaximized = ref(false)
   const projectFilterEnabled = ref(true)
+  const commandBarVisible = ref(false)
+
+  // En móvil el panel abierto (uno por vez) vive solo en memoria y no altera lo guardado
+  // para desktop. En tablet se usa igual, solo para la capa del panel derecho.
+  const mobilePanel = ref(null) // null | 'chats' | 'right' | 'bottom'
+  const { isMobile, isTablet, viewportWidth, viewportHeight } = useViewport()
+  const rightPanelOverlay = computed(() => isMobile.value || isTablet.value)
+
+  watch([isMobile, isTablet], () => {
+    mobilePanel.value = null
+  })
+
+  function toggleMobilePanel(name) {
+    mobilePanel.value = mobilePanel.value === name ? null : name
+  }
+
+  // Estado y tamaños efectivos: es lo que deben usar las vistas.
+  const sidebarHidden = computed(() => isMobile.value ? mobilePanel.value !== 'chats' : sidebarCollapsed.value)
+  const rightPanelHidden = computed(() => rightPanelOverlay.value ? mobilePanel.value !== 'right' : rightPanelCollapsed.value)
+  const panelHidden = computed(() => isMobile.value ? mobilePanel.value !== 'bottom' : panelCollapsed.value)
+  const centralPanelHidden = computed(() => isMobile.value ? false : centralPanelCollapsed.value)
+
+  const defaultLateralWidths = computed(() => DEFAULT_LATERAL_WIDTHS.find(d => viewportWidth.value >= d.minViewport))
+  const preferredSidebarWidth = computed(() => sidebarWidth.value === null ? defaultLateralWidths.value.left : sidebarWidth.value)
+  const preferredRightPanelWidth = computed(() => rightPanelWidth.value === null ? defaultLateralWidths.value.right : rightPanelWidth.value)
+
+  const isWideLayout = computed(() => viewportWidth.value >= DESKTOP_MIN_WIDTH)
+
+  // Anchos efectivos de los laterales. No sobrescriben los valores guardados.
+  const lateralWidths = computed(() => {
+    if (!isWideLayout.value) {
+      const max = viewportWidth.value * MAX_LATERAL_RATIO
+      const left = Math.min(preferredSidebarWidth.value, isTablet.value ? TABLET_SIDEBAR_MAX_WIDTH : max)
+      let right = Math.min(preferredRightPanelWidth.value, max)
+      // Si ambos laterales no caben, se reduce primero el derecho.
+      if (!isMobile.value && !sidebarHidden.value) {
+        right = Math.min(right, viewportWidth.value * MAX_LATERALS_SUM_RATIO - left)
+      }
+      return { left, right }
+    }
+    const available = viewportWidth.value - CENTRAL_MIN_WIDTH
+    let left = sidebarHidden.value ? 0 : clamp(preferredSidebarWidth.value, SIDEBAR_MIN_WIDTH, SIDEBAR_MAX_WIDTH)
+    let right = rightPanelHidden.value ? 0 : Math.max(preferredRightPanelWidth.value, RIGHT_PANEL_MIN_WIDTH)
+    if (left + right > available && right > 0) right = Math.max(RIGHT_PANEL_MIN_WIDTH, available - left)
+    if (left + right > available && left > 0) left = Math.max(SIDEBAR_MIN_WIDTH, available - right)
+    return { left, right }
+  })
+  const effectiveSidebarWidth = computed(() => lateralWidths.value.left)
+  const effectiveRightPanelWidth = computed(() => lateralWidths.value.right)
+
+  // Límites de arrastre de cada lateral.
+  function lateralLimits(wideMin, wideMax, otherWidth) {
+    const vw = viewportWidth.value
+    if (isWideLayout.value) {
+      return { min: wideMin, max: clamp(vw - CENTRAL_MIN_WIDTH - otherWidth, wideMin, wideMax) }
+    }
+    const min = vw * MIN_LATERAL_RATIO
+    return { min, max: Math.max(min, Math.min(vw * MAX_LATERAL_RATIO, vw * MAX_LATERALS_SUM_RATIO - otherWidth)) }
+  }
+  const sidebarLimits = computed(() => {
+    // Al ensanchar el izquierdo, el derecho puede ceder hasta su mínimo.
+    let other = 0
+    if (!rightPanelHidden.value) other = isWideLayout.value ? RIGHT_PANEL_MIN_WIDTH : effectiveRightPanelWidth.value
+    return lateralLimits(SIDEBAR_MIN_WIDTH, SIDEBAR_MAX_WIDTH, other)
+  })
+  const rightPanelLimits = computed(() => lateralLimits(RIGHT_PANEL_MIN_WIDTH, Infinity, sidebarHidden.value ? 0 : effectiveSidebarWidth.value))
+
+  const maxPanelHeight = computed(() => {
+    const area = dashboardBodyHeight.value === null ? viewportHeight.value : dashboardBodyHeight.value
+    return Math.max(MIN_PANEL_HEIGHT, area * MAX_BOTTOM_RATIO)
+  })
+  function clampPanelHeight(height) {
+    return clamp(height, MIN_PANEL_HEIGHT, maxPanelHeight.value)
+  }
+  const effectivePanelHeight = computed(() => {
+    if (panelHeight.value !== null) return clampPanelHeight(panelHeight.value)
+    return clampPanelHeight(clamp(viewportHeight.value * DEFAULT_PANEL_RATIO, DEFAULT_PANEL_MIN, DEFAULT_PANEL_MAX))
+  })
 
   function toggleSidebar() {
+    if (isMobile.value) {
+      toggleMobilePanel('chats')
+      return
+    }
     sidebarCollapsed.value = !sidebarCollapsed.value
     saveLayoutPrefs()
   }
 
   function togglePanel() {
+    if (isMobile.value) {
+      toggleMobilePanel('bottom')
+      return
+    }
     panelCollapsed.value = !panelCollapsed.value
     persistPanelState('panelCollapsed', panelCollapsed.value)
   }
 
   function toggleRightPanel() {
+    if (rightPanelOverlay.value) {
+      toggleMobilePanel('right')
+      return
+    }
     rightPanelCollapsed.value = !rightPanelCollapsed.value
     persistPanelState('rightPanelCollapsed', rightPanelCollapsed.value)
   }
@@ -97,6 +220,8 @@ export const useUiStore = defineStore('ui', () => {
   }
 
   function toggleCentralPanel() {
+    // El panel central no se oculta en móvil.
+    if (isMobile.value) return
     console.log('[toggleCentralPanel] antes:', centralPanelCollapsed.value)
     centralPanelCollapsed.value = !centralPanelCollapsed.value
     console.log('[toggleCentralPanel] despues:', centralPanelCollapsed.value)
@@ -124,11 +249,11 @@ export const useUiStore = defineStore('ui', () => {
     try {
       await Promise.all([
         settingSet('sidebar_collapsed', String(sidebarCollapsed.value)),
-        settingSet('sidebar_width', String(sidebarWidth.value)),
+        ...(sidebarWidth.value === null ? [] : [settingSet('sidebar_width', String(sidebarWidth.value))]),
         settingSet('panel_collapsed', String(defaultPanelCollapsed.value)),
-        settingSet('panel_height', String(panelHeight.value)),
+        ...(panelHeight.value === null ? [] : [settingSet('panel_height', String(panelHeight.value))]),
         settingSet('right_panel_collapsed', String(defaultRightPanelCollapsed.value)),
-        settingSet('right_panel_width', String(rightPanelWidth.value)),
+        ...(rightPanelWidth.value === null ? [] : [settingSet('right_panel_width', String(rightPanelWidth.value))]),
         settingSet('recording_list_width', String(recordingListWidth.value)),
         settingSet('central_panel_collapsed', String(centralPanelCollapsed.value)),
         settingSet('sidebar_width_pct', String(sidebarWidthPct.value)),
@@ -268,14 +393,14 @@ export const useUiStore = defineStore('ui', () => {
 
   function reset() {
     sidebarCollapsed.value = false
-    sidebarWidth.value = 220
+    sidebarWidth.value = null
     panelCollapsed.value = false
-    panelHeight.value = 250
+    panelHeight.value = null
     rightPanelCollapsed.value = true
     defaultPanelCollapsed.value = false
     defaultRightPanelCollapsed.value = true
     layoutSessionId.value = null
-    rightPanelWidth.value = 220
+    rightPanelWidth.value = null
     recordingListWidth.value = 220
     centralPanelCollapsed.value = false
     sidebarWidthPct.value = 50
@@ -287,7 +412,9 @@ export const useUiStore = defineStore('ui', () => {
     devPanelTabOrder.value = null
     ocMaximized.value = false
     projectFilterEnabled.value = true
+    commandBarVisible.value = false
+    mobilePanel.value = null
   }
 
-  return { sidebarCollapsed, sidebarWidth, panelCollapsed, panelHeight, rightPanelCollapsed, defaultPanelCollapsed, defaultRightPanelCollapsed, layoutSessionId, restoreSessionLayout, applySessionPanelPrefs, rightPanelWidth, recordingListWidth, centralPanelCollapsed, sidebarWidthPct, sidebarChatTab, sidebarRightTab, devPanelTab, sidebarChatTabOrder, sidebarRightTabOrder, devPanelTabOrder, ocMaximized, projectFilterEnabled, toggleSidebar, togglePanel, toggleRightPanel, toggleCentralPanel, setPanelHeight, setRightPanelWidth, setSidebarWidthPct, toggleOcMaximized, saveLayoutPrefs, loadLayoutPrefs, reset }
+  return { commandBarVisible, rightPanelOverlay, mobilePanel, sidebarHidden, rightPanelHidden, panelHidden, centralPanelHidden, sidebarLimits, rightPanelLimits, maxPanelHeight, clampPanelHeight, dashboardBodyHeight, effectiveSidebarWidth, effectiveRightPanelWidth, effectivePanelHeight, sidebarCollapsed, sidebarWidth, panelCollapsed, panelHeight, rightPanelCollapsed, defaultPanelCollapsed, defaultRightPanelCollapsed, layoutSessionId, restoreSessionLayout, applySessionPanelPrefs, rightPanelWidth, recordingListWidth, centralPanelCollapsed, sidebarWidthPct, sidebarChatTab, sidebarRightTab, devPanelTab, sidebarChatTabOrder, sidebarRightTabOrder, devPanelTabOrder, ocMaximized, projectFilterEnabled, toggleSidebar, togglePanel, toggleRightPanel, toggleCentralPanel, setPanelHeight, setRightPanelWidth, setSidebarWidthPct, toggleOcMaximized, saveLayoutPrefs, loadLayoutPrefs, reset }
 })

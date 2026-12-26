@@ -126,6 +126,7 @@ export default {
       selectionMode: 'single',
       hideToolbar: true,
       showPaginator: false,
+      mobileListView: true,
       preferencesStore: createPiniaPrefsAdapter(),
       styling: {
         rowClassFn: (row) => ticketPriorityClass(row._priority_id),
@@ -176,7 +177,7 @@ export default {
   font-size: 0.75rem;
 }
 .ticket-filter::placeholder {
-  color: #6b7280;
+  color: #9ca3af;
 }
 .ticket-filter:focus {
   border-color: #75AADB;
@@ -218,7 +219,7 @@ export default {
   background: rgba(117, 170, 219, 0.22) !important;
 }
 .ticket-panel :deep(.te-empty) {
-  color: #6b7280;
+  color: #9ca3af;
 }
 .ticket-panel :deep(.te-td-sel) {
   border-right-color: #374151 !important;

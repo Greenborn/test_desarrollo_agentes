@@ -313,7 +313,7 @@ export function useControlHandlers(api) {
       mostrar_modal(FuncionalidadWizard, 'Editar funcionalidad', {
         sessionId: value.sessionId,
         proyectoId: value.proyectoId,
-      }, { size: 'full' })
+      }, { size: 'full', styles: { height: '92vh' } })
       return
     } else if (controlType === 'ticket_edit') {
       if (value === null) {

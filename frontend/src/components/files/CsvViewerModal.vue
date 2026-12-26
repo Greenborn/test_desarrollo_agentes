@@ -57,7 +57,7 @@
           <table class="table table-sm table-dark table-bordered mb-0" style="font-size: 0.75rem;">
             <thead v-if="columns.length > 0">
               <tr>
-                <th class="text-center" style="width: 32px; color: #6b7280;">#</th>
+                <th class="text-center" style="width: 32px; color: #9ca3af;">#</th>
                 <th v-for="(col, ci) in columns" :key="ci" class="text-nowrap" style="color: #75AADB;">{{ col }}</th>
               </tr>
             </thead>
@@ -260,17 +260,5 @@ export default {
 }
 .csv-editor::placeholder {
   color: #484f58;
-}
-.btn-argentina {
-  background-color: #75AADB;
-  color: #fff;
-  border: 1px solid #75AADB;
-}
-.btn-argentina:hover {
-  background-color: #5a8fc0;
-  color: #fff;
-}
-.btn-argentina:disabled {
-  opacity: 0.6;
 }
 </style>

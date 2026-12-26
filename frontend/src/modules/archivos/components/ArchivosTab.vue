@@ -1,31 +1,40 @@
 <template>
-  <div class="archivos-container d-flex flex-grow-1 overflow-hidden" style="min-height: 0;">
-    <div class="archivos-tree-panel flex-shrink-0 overflow-hidden" :style="{ width: effectiveArchivosTreeWidth + 'px' }">
+  <div ref="panelRef" class="archivos-container d-flex flex-grow-1 overflow-hidden" style="min-height: 0;">
+    <!-- v-show: el árbol sigue montado y conserva scroll y carpetas abiertas. -->
+    <div v-show="!showMobilePreview" class="archivos-tree-panel overflow-hidden" :class="isCompact ? 'flex-grow-1 min-width-0' : 'flex-shrink-0'" :style="isCompact ? null : { width: effectiveArchivosTreeWidth + 'px' }">
       <FileTreePanel :session-id="activeSessionId" @file-selected="onFileSelected" />
     </div>
-    <div class="archivos-splitter" @mousedown.prevent="onArchivosSplitStart"></div>
-    <FilePreviewPanel class="flex-grow-1 overflow-hidden" :file-path="selectedFilePath" />
+    <div v-if="!isCompact" class="archivos-splitter drag-handle drag-handle-col" @pointerdown="onArchivosSplitStart"></div>
+    <div class="archivos-preview flex-column flex-grow-1 overflow-hidden min-width-0 min-h-0" :class="!isCompact || showMobilePreview ? 'd-flex' : 'd-none'">
+      <div v-if="showMobilePreview" class="archivos-back-bar flex-shrink-0 px-2 py-1">
+        <button type="button" class="btn btn-sm btn-outline-argentina" @click="mobilePreviewOpen = false">← Volver</button>
+      </div>
+      <FilePreviewPanel class="flex-grow-1 overflow-hidden min-h-0" :file-path="selectedFilePath" />
+    </div>
   </div>
 </template>
 
 <script>
-import { ref, computed, onMounted } from 'vue'
+import { ref, computed, watch, onMounted } from 'vue'
 import { storeToRefs } from 'pinia'
 import { useChatStore } from '../../../stores/chat.js'
 import { useUiStore } from '../../../stores/ui.js'
 import { settingSet, settingGet } from '../../../services/settingService.js'
 import FileTreePanel from '../../../components/files/FileTreePanel.vue'
 import FilePreviewPanel from '../../../components/files/FilePreviewPanel.vue'
+import { useDragResize } from '../../../composables/useDragResize.js'
+import { useCompactPanel } from '../../../composables/useCompactPanel.js'
 
 export default {
   components: { FileTreePanel, FilePreviewPanel },
   setup() {
     const chat = useChatStore()
+    const { panelRef, isCompact } = useCompactPanel(420)
     const ui = useUiStore()
     const { activeSessionId } = storeToRefs(chat)
-    const { centralPanelCollapsed, sidebarCollapsed } = storeToRefs(ui)
+    const { centralPanelHidden, sidebarHidden } = storeToRefs(ui)
 
-    const isFullWidth = computed(() => centralPanelCollapsed.value && sidebarCollapsed.value)
+    const isFullWidth = computed(() => centralPanelHidden.value && sidebarHidden.value)
 
     const selectedFilePath = ref(null)
     const archivosTreeWidth = ref(140)
@@ -64,17 +73,30 @@ export default {
       }
     }
 
+    // En móvil se muestra el árbol o la vista previa, nunca los dos.
+    const mobilePreviewOpen = ref(false)
+    const showMobilePreview = computed(() => isCompact.value && mobilePreviewOpen.value)
+
     function onFileSelected(payload) {
       selectedFilePath.value = payload?.path ?? null
+      mobilePreviewOpen.value = selectedFilePath.value !== null
     }
 
-    function onArchivosSplitStart(e) {
-      const startX = e.clientX
-      const startWidth = archivosTreeWidth.value
-      const startWidthFull = archivosTreeWidthFull.value
-      const container = e.target.closest('.archivos-container')
+    watch(activeSessionId, () => {
+      selectedFilePath.value = null
+      mobilePreviewOpen.value = false
+    })
 
-      function onMouseMove(e) {
+    let startX, startWidth, startWidthFull, container
+    const onArchivosSplitStart = useDragResize({
+      cursor: 'col-resize',
+      onStart(e) {
+        startX = e.clientX
+        startWidth = archivosTreeWidth.value
+        startWidthFull = archivosTreeWidthFull.value
+        container = e.target.closest('.archivos-container')
+      },
+      onMove(e) {
         const delta = e.clientX - startX
         const containerWidth = container ? container.getBoundingClientRect().width : 400
         const minWidth = 80
@@ -84,21 +106,11 @@ export default {
         } else {
           archivosTreeWidth.value = Math.max(minWidth, Math.min(maxWidth, startWidth + delta))
         }
-      }
-
-      function onMouseUp() {
-        document.removeEventListener('mousemove', onMouseMove)
-        document.removeEventListener('mouseup', onMouseUp)
-        document.body.style.cursor = ''
-        document.body.style.userSelect = ''
+      },
+      onEnd() {
         saveArchivosTreeWidth()
-      }
-
-      document.addEventListener('mousemove', onMouseMove)
-      document.addEventListener('mouseup', onMouseUp)
-      document.body.style.cursor = 'col-resize'
-      document.body.style.userSelect = 'none'
-    }
+      },
+    })
 
     onMounted(() => {
       loadArchivosTreeWidth()
@@ -106,6 +118,10 @@ export default {
 
     return {
       activeSessionId,
+      panelRef,
+      isCompact,
+      mobilePreviewOpen,
+      showMobilePreview,
       selectedFilePath,
       effectiveArchivosTreeWidth,
       onFileSelected,
@@ -122,6 +138,15 @@ export default {
 .archivos-tree-panel {
   min-width: 80px;
   height: 100%;
+}
+.archivos-back-bar {
+  background: #1a1a2e;
+  border-bottom: 1px solid #374151;
+}
+@media (max-width: 767.98px), (max-height: 500px) and (pointer: coarse) {
+  .archivos-preview :deep(.file-preview-panel) {
+    border-left: none;
+  }
 }
 .archivos-splitter {
   width: 6px;

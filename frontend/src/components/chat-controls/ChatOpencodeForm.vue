@@ -60,7 +60,7 @@
       :rows="rows"
       :placeholder="placeholder"
     ></textarea>
-    <button class="btn btn-sm btn-success align-self-end" :disabled="!text.trim() || !selectedModel" @click="confirm">
+    <button class="btn btn-sm btn-success align-self-end form-submit" :disabled="!text.trim() || !selectedModel" @click="confirm">
       Enviar a OpenCode
     </button>
   </div>
