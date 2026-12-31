@@ -10,6 +10,17 @@ import {
   subscribeIoEvents,
   emitIfConnected,
 } from './socketClient.js';
+import path from 'node:path';
+import {
+  listarAlmacenamiento,
+  obtenerArchivoAlmacenamiento,
+  crearCarpetaAlmacenamiento,
+  moverAlmacenamiento,
+  subirAlmacenamientoIniciar,
+  subirAlmacenamientoChunk,
+  subirAlmacenamientoFinalizar,
+  subirAlmacenamientoCancelar,
+} from './almacenamiento.js';
 import {
   createRemoteTerminal,
   writeRemoteTerminal,
@@ -145,6 +156,48 @@ app.post('/test/terminal/list', apiKeyAuth, async (req, res) => {
     console.log('[interfaz_remota] error en prueba de terminal list:', err.message);
     res.status(500).json({ success: false, error: err.message });
   }
+});
+
+
+// --- Almacenamiento compartido por HTTP (sincronización de galería del panel unificado) ---
+app.get('/almacenamiento/listar', apiKeyAuth, async (req, res) => {
+  const result = await listarAlmacenamiento({
+    dir: req.query.dir || '',
+    depth: req.query.depth,
+    showHidden: req.query.showHidden,
+  });
+  res.json(result);
+});
+
+app.get('/almacenamiento/archivo', apiKeyAuth, async (req, res) => {
+  const info = await obtenerArchivoAlmacenamiento(req.query.ruta);
+  if (!info) return res.status(404).json({ success: false, error: 'Archivo no encontrado' });
+  res.setHeader('Content-Type', 'application/octet-stream');
+  res.setHeader('Content-Length', String(info.size));
+  res.setHeader('Content-Disposition', `attachment; filename*=UTF-8''${encodeURIComponent(path.basename(info.path))}`);
+  res.setHeader('X-Archivo-Mtime-Ms', String(info.mtimeMs));
+  res.sendFile(info.path);
+});
+
+app.post('/almacenamiento/carpetas', apiKeyAuth, async (req, res) => {
+  res.json(await crearCarpetaAlmacenamiento(req.body || {}));
+});
+
+app.patch('/almacenamiento/mover', apiKeyAuth, async (req, res) => {
+  res.json(await moverAlmacenamiento(req.body || {}));
+});
+
+app.post('/almacenamiento/subir/iniciar', apiKeyAuth, async (req, res) => {
+  res.json(await subirAlmacenamientoIniciar(req.body || {}));
+});
+app.post('/almacenamiento/subir/chunk', apiKeyAuth, async (req, res) => {
+  res.json(await subirAlmacenamientoChunk(req.body || {}));
+});
+app.post('/almacenamiento/subir/finalizar', apiKeyAuth, async (req, res) => {
+  res.json(await subirAlmacenamientoFinalizar(req.body || {}));
+});
+app.post('/almacenamiento/subir/cancelar', apiKeyAuth, async (req, res) => {
+  res.json(await subirAlmacenamientoCancelar(req.body || {}));
 });
 
 const server = app.listen(PORT, (err) => {

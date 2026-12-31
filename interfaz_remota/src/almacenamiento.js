@@ -23,7 +23,7 @@ ensureStorageDir();
 // `backend/src/modules/almacenamiento/almacenamiento.routes.js` (resolveConfinedPath),
 // del que esta versión es una copia: el directorio de almacenamiento compartido es
 // alcanzable también desde la gestión interna remota.
-function resolveConfinedPath(dir) {
+export function resolveConfinedPath(dir) {
   const base = STORAGE_DIR;
   const target = dir ? path.resolve(base, dir) : base;
   const realBase = fs.realpathSync(base);
@@ -262,7 +262,7 @@ export async function subirAlmacenamientoChunk({ uploadId, index, offset, base64
   return { success: true, data: { receivedBytes: up.receivedBytes, index: idx } };
 }
 
-export async function subirAlmacenamientoFinalizar({ uploadId } = {}) {
+export async function subirAlmacenamientoFinalizar({ uploadId, sobrescribir } = {}) {
   const up = uploads.get(uploadId);
   if (!up) return { success: false, error: 'Subida no encontrada o vencida' };
   if (up.pendingWrites.size > 0) {
@@ -282,13 +282,20 @@ export async function subirAlmacenamientoFinalizar({ uploadId } = {}) {
   const filePath = path.join(up.targetDir, up.nombre);
   try {
     await up.fileHandle.close();
+    if (sobrescribir !== true && fs.existsSync(filePath)) {
+      await fsp.unlink(up.tmpPath).catch(() => {});
+      uploads.delete(up.uploadId);
+      return { success: false, error: `El archivo '${up.nombre}' ya existe` };
+    }
     await fsp.rename(up.tmpPath, filePath);
   } catch (err) {
     uploads.delete(up.uploadId);
     return { success: false, error: 'Error al finalizar la subida: ' + err.message };
   }
   uploads.delete(up.uploadId);
-  return { success: true, data: { path: filePath, nombre: up.nombre, size: up.size } };
+  let mtimeMs = Date.now();
+  try { mtimeMs = (await fsp.stat(filePath)).mtimeMs; } catch (err) { /* se usa la hora actual */ }
+  return { success: true, data: { path: filePath, nombre: up.nombre, size: up.size, mtimeMs } };
 }
 
 export async function subirAlmacenamientoCancelar({ uploadId } = {}) {
@@ -299,4 +306,60 @@ export async function subirAlmacenamientoCancelar({ uploadId } = {}) {
   }
   await cerrarYDescartar(up);
   return { success: true };
+}
+
+
+// --- Operaciones HTTP para la sincronización de galería del panel unificado ---
+function nombreValido(nombre) {
+  if (!nombre || typeof nombre !== 'string') return null;
+  if (/[\\/]/.test(nombre) || nombre.includes('..') || nombre.includes('\0')) return null;
+  return nombre.trim() || null;
+}
+
+// Devuelve { path, size, mtimeMs } de un archivo confinado, o null si no es válido.
+export async function obtenerArchivoAlmacenamiento(rutaRelativa) {
+  if (!rutaRelativa || typeof rutaRelativa !== 'string') return null;
+  const target = resolveConfinedPath(rutaRelativa);
+  if (!target) return null;
+  try {
+    const stat = await fsp.stat(target);
+    if (!stat.isFile()) return null;
+    return { path: target, size: stat.size, mtimeMs: stat.mtimeMs };
+  } catch (err) {
+    return null;
+  }
+}
+
+export async function crearCarpetaAlmacenamiento({ dir, nombre } = {}) {
+  const limpio = nombreValido(nombre);
+  if (!limpio) return { success: false, error: 'nombre inválido' };
+  const base = resolveConfinedPath(dir || '');
+  if (!base) return { success: false, error: 'Ruta fuera del directorio de almacenamiento' };
+  const target = resolveConfinedPath(path.join(dir || '', limpio));
+  if (!target) return { success: false, error: 'Ruta fuera del directorio de almacenamiento' };
+  try {
+    await fsp.mkdir(target, { recursive: true });
+    return { success: true, data: { ruta: path.relative(STORAGE_DIR, target), nombre: limpio } };
+  } catch (err) {
+    return { success: false, error: err.message };
+  }
+}
+
+export async function moverAlmacenamiento({ desde, hacia } = {}) {
+  if (!desde || !hacia || typeof desde !== 'string' || typeof hacia !== 'string') {
+    return { success: false, error: 'desde y hacia requeridos' };
+  }
+  const origen = resolveConfinedPath(desde);
+  const destino = resolveConfinedPath(hacia);
+  if (!origen || !destino) return { success: false, error: 'Ruta fuera del directorio de almacenamiento' };
+  if (origen === destino) return { success: true, data: { ruta: path.relative(STORAGE_DIR, destino) } };
+  if (!fs.existsSync(origen)) return { success: false, error: 'El origen no existe' };
+  if (fs.existsSync(destino)) return { success: false, error: 'El destino ya existe' };
+  try {
+    await fsp.mkdir(path.dirname(destino), { recursive: true });
+    await fsp.rename(origen, destino);
+    return { success: true, data: { ruta: path.relative(STORAGE_DIR, destino) } };
+  } catch (err) {
+    return { success: false, error: err.message };
+  }
 }

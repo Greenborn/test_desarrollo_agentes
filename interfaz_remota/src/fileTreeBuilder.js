@@ -158,12 +158,9 @@ async function _buildDirNode(dirPath, name, patterns, useGitignore, showHidden, 
 }
 
 async function _buildFileNode(dirPath, name, maxSizeBytes) {
-  const node = { name, type: 'file', path: dirPath }
-  if (maxSizeBytes) {
-    const stat = await fsp.stat(dirPath)
-    node.size = stat.size
-    if (stat.size > maxSizeBytes) node.skipped = true
-  }
+  const stat = await fsp.stat(dirPath)
+  const node = { name, type: 'file', path: dirPath, size: stat.size, mtime: stat.mtime.toISOString(), mtimeMs: stat.mtimeMs }
+  if (maxSizeBytes && stat.size > maxSizeBytes) node.skipped = true
   return node
 }
 
